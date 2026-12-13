@@ -32,7 +32,7 @@ space := $(empty) $(empty)
 ONLY := $(if $(TOOL_ARGS),--only $(subst $(space),$(comma),$(strip $(TOOL_ARGS))))
 
 .DEFAULT_GOAL := help
-.PHONY: help keys db install install-all check-outdated update uninstall uninstall-all list dry-run check test-linux test-uninstall-linux
+.PHONY: help keys db dbeaver-to-harlequin install install-all check-outdated update uninstall uninstall-all list dry-run check test-linux test-uninstall-linux
 
 ##@ Help
 
@@ -97,6 +97,9 @@ ifeq ($(filter db,$(TOOL_ARGS)),)
 db: ## Open a saved harlequin connection (pick one); or: make db <name>, make db list
 	@bin/db $(if $(filter list,$(TOOL_ARGS)),-l,$(TOOL_ARGS))
 endif
+
+dbeaver-to-harlequin: ## Copy DBeaver's connections into ~/.harlequin.toml (DRY=1 previews, PASSWORDS=1 copies passwords)
+	@bin/dbeaver-to-harlequin $(if $(filter 1,$(DRY)),--dry-run) $(if $(filter 1,$(PASSWORDS)),--passwords)
 
 ##@ Info
 

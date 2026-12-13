@@ -98,7 +98,7 @@ db_section() {
 commands_section() {
   section "Commands"
   have rex-review && row "rex-review" "open the review tab for this repo"
-  have dbeaver-to-harlequin && row "dbeaver-to-harlequin" "copy DBeaver connections into harlequin (-n: preview)"
+  have dbeaver-to-harlequin && row "dbeaver-to-harlequin" "copy DBeaver connections into harlequin (-n: preview; also make)"
   row "keys [TOPIC]" "this list (rex, yazi, review, db, commands)"
 }
 

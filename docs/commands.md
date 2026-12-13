@@ -32,6 +32,7 @@ starts selected when installing; nothing is selected when uninstalling.
 | `make uninstall-all` | remove every installed tool |
 | `make keys [topic]` | print every shortcut and command (`rex`, `yazi`, `review`, `db`) |
 | `make db [name]` | open a saved database connection; `make db list` lists them |
+| `make dbeaver-to-harlequin` | copy DBeaver's connections into harlequin (`DRY=1` previews, `PASSWORDS=1` copies passwords) |
 | `make list` | list tools and whether they're installed |
 | `make dry-run` | show what `make install-all` would run |
 | `make check` | syntax-check every script (and shellcheck, if installed) |

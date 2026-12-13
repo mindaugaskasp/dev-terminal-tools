@@ -165,7 +165,7 @@ def main():
     if not files:
         say("No DBeaver connections found" + (f" in {args.workspace}" if args.workspace else
             " (looked in " + ", ".join(w.replace(HOME, "~") for w in WORKSPACES) + ")") + ".")
-        return 1
+        return 0
 
     existing = existing_profiles(args.config)
     taken = set(existing)

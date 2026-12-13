@@ -25,8 +25,8 @@ replace its line in `~/.config/rex/init.lua` with
 ## Importing from DBeaver
 
 ```bash
-dbeaver-to-harlequin -n   # preview
-dbeaver-to-harlequin      # add them to ~/.harlequin.toml
+dbeaver-to-harlequin -n   # preview      (or: make dbeaver-to-harlequin DRY=1)
+dbeaver-to-harlequin      # add them to ~/.harlequin.toml (or: make dbeaver-to-harlequin)
 ```
 
 It reads every DBeaver project and adds a profile for each MySQL, MariaDB,
