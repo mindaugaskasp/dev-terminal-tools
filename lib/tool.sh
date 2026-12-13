@@ -53,7 +53,23 @@ bins_present() {
 t_installed() { if has_hook is_installed; then hook is_installed; else bins_present; fi; }
 
 # One line of metadata: description, requirements and status, tab separated.
+# ONLY_ON="macos": the tool exists only on these platforms. Words: macos,
+# linux, or a distro, family or package manager (ubuntu, debian, apt...).
+t_applies() {
+  [ -n "${ONLY_ON:-}" ] || return 0
+  local w
+  for w in $ONLY_ON; do
+    case "$w" in
+      macos) [ "$OS" = Darwin ] && return 0 ;;
+      linux) [ "$OS" = Linux ] && return 0 ;;
+      *)     case " $DISTRO $DISTRO_LIKE $PM " in *" $w "*) return 0 ;; esac ;;
+    esac
+  done
+  return 1
+}
+
 t_meta() {
+  t_applies || { printf 'SKIP\n'; return 0; }
   local status=""
   if t_installed; then status=installed
   elif has_hook status; then status="$(hook status || true)"

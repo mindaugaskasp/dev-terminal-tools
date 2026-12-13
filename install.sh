@@ -109,7 +109,7 @@ main() {
       -y|--yes)     YES=1 ;;
       -n|--dry-run) DRY_RUN=1 ;;
       --brew)       USE_BREW=1 ;;
-      --ids)        tool_ids; exit 0 ;;
+      --ids)        for id in $(tool_ids); do [ "$(in_tool "$id" t_meta)" = SKIP ] || echo "$id"; done; exit 0 ;;
       --list)       mode=list ;;
       --info)       [ $# -ge 2 ] || die "--info needs a tool"
                     tool_file "$2" >/dev/null || die "unknown tool: $2 (see --list)"

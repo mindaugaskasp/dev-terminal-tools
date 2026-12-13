@@ -54,8 +54,9 @@ running the scripts directly.
 | --- | --- |
 | claude-code | Claude Code (`claude`) from its official installer |
 | yazi | Terminal file manager with file previews |
-| yazi-config | yazi layout: no parent-folder column, file list 30%, preview 70% (see below) |
+| yazi-config | yazi layout: no parent-folder column, file list 30%, preview 70%; `T` maximizes the preview (see below) |
 | rex | Rex terminal: the macOS app, or the Linux server and CLI |
+| rex-hotkey | macOS only: Ctrl+~ shows Rex from any app, or hides it (see below) |
 | rex-review-agent-skill | Rex review tab for Claude Code: the `rex-review` command, a Stop hook and the global skill (see below) |
 | tuicr | Code review TUI that turns your comments into agent prompts |
 | git-spice | Stacked Git branches and PRs |
@@ -122,7 +123,8 @@ LINKS="fd=fdfind"
 | `tools/*.sh` | one file per tool |
 | `bin/rex-review` | the review tab command |
 | `claude/skills/rex-review/SKILL.md` | the Claude Code skill |
-| `config/yazi/yazi.toml` | the yazi layout `yazi-config` installs |
+| `config/yazi/` | the yazi settings `yazi-config` installs |
+| `macos/rex-hotkey.swift` | the global hotkey helper `rex-hotkey` builds |
 | `test/*.sh` | the Linux tests `make test-linux` and `make test-uninstall-linux` run in containers |
 
 ## Platforms
@@ -141,6 +143,8 @@ Everything that differs between systems goes through one layer,
 - **Distros** are read from `/etc/os-release`: `DISTRO` is its `ID`
   (ubuntu, fedora, opensuse-tumbleweed...) and `DISTRO_LIKE` its families
   (`ID_LIKE`: debian, rhel, suse...).
+- **Platform-only tools** set `ONLY_ON` (e.g. `ONLY_ON="macos"`); elsewhere
+  they're hidden from the menu and the targets.
 - **Tool fields and hooks** can be set per platform with a suffix. The most
   specific wins: distro, then family, then package manager, then none.
 
@@ -216,16 +220,38 @@ The script is safe to run any number of times:
 
 ## yazi layout
 
-`yazi-config` installs [`config/yazi/yazi.toml`](config/yazi/yazi.toml) into
-`~/.config/yazi` (or `$YAZI_CONFIG_HOME`). It sets the column ratio to
-`[0, 3, 7]`: no parent-folder column, the file list at 30% and the preview at
-70%. yazi redraws to fill its Rex pane, so resizing the pane resizes the
-columns too; to change the split, edit `ratio` in that file.
+`yazi-config` installs [`config/yazi/`](config/yazi) into `~/.config/yazi`
+(or `$YAZI_CONFIG_HOME`):
 
-The file is yours once you edit it: updates and `make uninstall-yazi-config`
-only touch it while it's exactly what was installed (a copy is kept in
-`~/.local/state/dev-terminal-tools`). An existing `yazi.toml` you wrote is
-never touched; the installer prints the line to add instead.
+- `yazi.toml` sets the column ratio to `[0, 3, 7]`: no parent-folder column,
+  the file list at 30% and the preview at 70%. yazi redraws to fill its Rex
+  pane, so resizing the pane resizes the columns too; to change the split,
+  edit `ratio` there.
+- `keymap.toml` binds `T` to maximize the preview, and `T` again to restore
+  it, with the official [toggle-pane](https://github.com/yazi-rs/plugins/tree/main/toggle-pane.yazi)
+  plugin, which it adds with `ya pkg add`.
+
+Each file is yours once you edit it: updates and `make uninstall-yazi-config`
+only touch it while it's exactly what was installed (copies are kept in
+`~/.local/state/dev-terminal-tools`). A file you wrote is never touched; with
+your own `keymap.toml`, the plugin isn't added either.
+
+## Rex hotkey (macOS)
+
+Rex's own key bindings (`rex.bind` in `init.lua`) only work while Rex is in
+front. `rex-hotkey` adds a global one: **Ctrl+~** shows Rex from any app, or
+hides it when it's in front, and starts it when it isn't running.
+
+It builds [`macos/rex-hotkey.swift`](macos/rex-hotkey.swift), a small helper
+that registers the key with macOS (no Accessibility permission needed), into
+`~/.local/bin/rex-hotkey`, and runs it from the LaunchAgent
+`~/Library/LaunchAgents/com.dev-terminal-tools.rex-hotkey.plist`, so it starts
+at login. Building needs the Swift compiler (`xcode-select --install`).
+
+For another key: `REX_HOTKEY=ctrl+grave make install rex-hotkey` (modifiers
+`ctrl`, `shift`, `alt`, `cmd`; keys `grave`, `space`, `a`-`z`, `f1`-`f12`...).
+If another app already owns the key, the helper exits and says so in
+`~/Library/Logs/rex-hotkey.log`.
 
 ## Rex review tab
 

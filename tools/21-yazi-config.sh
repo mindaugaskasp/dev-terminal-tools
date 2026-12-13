@@ -1,46 +1,90 @@
-# A yazi layout with no parent-folder column and a wide preview: the
-# ratio in config/yazi/yazi.toml, copied to yazi's config folder.
-DESC="yazi layout: no parent column, 70% preview"
+# yazi settings from config/yazi/: a layout with no parent-folder column and
+# a wide preview (yazi.toml), and T to maximize the preview (keymap.toml,
+# with the official toggle-pane plugin).
+DESC="yazi layout: no parent column, 70% preview; T maximizes the preview"
 REQUIRES="yazi"
-HINT="yazi-config: the layout is in $(printf '%s' "${YAZI_CONFIG_HOME:-$HOME/.config/yazi}")/yazi.toml; change ratio there to taste."
+HINT="yazi-config: settings are in ${YAZI_CONFIG_HOME:-~/.config/yazi}; in yazi, T maximizes or restores the preview."
 
-CFG_SRC="$ROOT/config/yazi/yazi.toml"
-CFG_DEST="${YAZI_CONFIG_HOME:-$HOME/.config/yazi}/yazi.toml"
-# A copy of what was installed, to tell this script's file from your edits.
-CFG_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/dev-terminal-tools/yazi.toml"
+CFG_FILES="yazi.toml keymap.toml"
+CFG_SRC="$ROOT/config/yazi"
+CFG_DIR="${YAZI_CONFIG_HOME:-$HOME/.config/yazi}"
+# Copies of what was installed, to tell this script's files from your edits.
+# (Same folder the first version used, so its yazi.toml is still recognised.)
+CFG_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/dev-terminal-tools"
+PLUGIN="yazi-rs/plugins:toggle-pane"
 
-cfg_ours()    { [ -f "$CFG_DEST" ] && same_file "$CFG_DEST" "$CFG_STATE"; }   # installed here, unedited
-cfg_current() { cfg_ours && same_file "$CFG_SRC" "$CFG_DEST"; }
+# Per file: ours (installed here, unedited), current (ours and up to date),
+# or yours (written or edited by you: never changed or removed).
+ours()    { [ -f "$CFG_DIR/$1" ] && same_file "$CFG_DIR/$1" "$CFG_STATE/$1"; }
+current() { ours "$1" && same_file "$CFG_SRC/$1" "$CFG_DIR/$1"; }
+yours()   { [ -f "$CFG_DIR/$1" ] && ! ours "$1"; }
+plugin_present() { [ -d "$CFG_DIR/plugins/toggle-pane.yazi" ]; }
 
-# A yazi.toml you wrote or edited is yours: it counts as installed and is
-# never changed or removed.
-tool_is_installed() { cfg_current || { [ -f "$CFG_DEST" ] && ! cfg_ours; }; }
-tool_status()       { cfg_ours && echo "update pending"; return 0; }
-tool_verify()       { [ -f "$CFG_DEST" ]; }
+all_done() {
+  local f
+  for f in $CFG_FILES; do current "$f" || yours "$f" || return 1; done
+  plugin_present || yours keymap.toml
+}
 
-put_cfg() {
-  install_file "$CFG_SRC" "$CFG_DEST" || return 1
-  install_file "$CFG_SRC" "$CFG_STATE"
+tool_is_installed() { all_done; }
+tool_status() {
+  local f
+  for f in $CFG_FILES; do ours "$f" && { echo "update pending"; return 0; }; done
+  return 0
+}
+tool_verify() { [ "$DRY_RUN" = 1 ] || [ -f "$CFG_DIR/yazi.toml" ]; }
+
+put() {
+  install_file "$CFG_SRC/$1" "$CFG_DIR/$1" || return 1
+  install_file "$CFG_SRC/$1" "$CFG_STATE/$1"
 }
 
 tool_install() {
-  if [ -f "$CFG_DEST" ] && ! cfg_ours; then
-    warn "$CFG_DEST is yours; leaving it alone. For this layout, set:  [mgr] ratio = [0, 3, 7]"
-    return 0
+  local f
+  # The plugin first: the keymap's T needs it.
+  if ! plugin_present && ! yours keymap.toml; then
+    if have ya; then
+      if run env YAZI_CONFIG_HOME="$CFG_DIR" ya pkg add "$PLUGIN"; then
+        [ "$DRY_RUN" = 1 ] || { mkdir -p "$CFG_STATE" && : > "$CFG_STATE/yazi-plugin-added"; }
+      else
+        warn "couldn't add the toggle-pane plugin"
+      fi
+    else
+      warn "ya (yazi's package manager) not found; skipped the toggle-pane plugin"
+    fi
   fi
-  put_cfg
+  for f in $CFG_FILES; do
+    if yours "$f"; then
+      say "  $CFG_DIR/$f is yours; leaving it (this repository's version: config/yazi/$f)"
+    elif [ "$f" = keymap.toml ] && ! plugin_present && [ "$DRY_RUN" != 1 ]; then
+      warn "skipped keymap.toml: its T needs the toggle-pane plugin"
+    elif ! current "$f"; then
+      put "$f" || return 1
+    fi
+  done
 }
 
 tool_check() {
   local state=current
-  cfg_ours && ! cfg_current && state=outdated
+  all_done || state=outdated
   printf 'repo\t-\t-\t%s\n' "$state"
 }
-tool_update() { put_cfg; }
+tool_update() { tool_install; }
 
+# Removes only this script's unedited files, and the plugin it added.
 tool_uninstall() {
-  if ! cfg_ours; then say "  $CFG_DEST is yours (written or edited by you); leaving it"; return 2; fi
-  run rm -f "$CFG_DEST" "$CFG_STATE"
-  run rmdir "$(dirname "$CFG_DEST")" 2>/dev/null || true
+  local f kept=""
+  for f in $CFG_FILES; do
+    if ours "$f"; then run rm -f "$CFG_DIR/$f" "$CFG_STATE/$f"
+    elif [ -f "$CFG_DIR/$f" ]; then kept="$kept $f"; fi
+  done
+  if [ -f "$CFG_STATE/yazi-plugin-added" ] && have ya; then
+    run env YAZI_CONFIG_HOME="$CFG_DIR" ya pkg delete "$PLUGIN" && run rm -f "$CFG_STATE/yazi-plugin-added"
+    # ya keeps package.toml with empty lists; drop it when no package is left.
+    if [ -f "$CFG_DIR/package.toml" ] && ! grep -q 'use *=' "$CFG_DIR/package.toml"; then run rm -f "$CFG_DIR/package.toml"; fi
+  fi
+  run rmdir "$CFG_DIR/plugins" 2>/dev/null || true
+  run rmdir "$CFG_DIR" 2>/dev/null || true
+  [ -z "$kept" ] || { say "  kept your own:$kept"; return 2; }
   return 0
 }

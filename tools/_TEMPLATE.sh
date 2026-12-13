@@ -56,6 +56,10 @@ DESC="One line for the menu"
 #                             # release of RELEASE_REPO, or of the repository in RELEASE
 #SELF_UPDATE="tool update"    # the tool's own updater, used when no package manager owns it
 
+# Platforms the tool exists on; elsewhere it's hidden. Words: macos, linux,
+# or a distro, family or package manager. Default: everywhere.
+#ONLY_ON="macos"
+
 # Tools this one needs. They're selected with it and installed first.
 #REQUIRES="jq"
 

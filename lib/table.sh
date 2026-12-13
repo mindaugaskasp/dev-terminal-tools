@@ -9,6 +9,7 @@ load_tools() {
   IDS=() DESCS=() REQS=() STATUSES=()
   for id in $(tool_ids); do
     meta="$(in_tool "$id" t_meta)" || die "tools: failed to load $id"
+    [ "$meta" = SKIP ] && continue   # not for this platform (ONLY_ON)
     IDS[i]="$id"
     DESCS[i]="$(printf '%s' "$meta" | cut -f1)"
     REQS[i]="$(printf '%s' "$meta" | cut -f2)"

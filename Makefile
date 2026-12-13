@@ -100,6 +100,8 @@ check: ## Syntax-check every script (and shellcheck, if installed)
 	@if command -v shellcheck >/dev/null; then \
 	  shellcheck -x -s bash -e SC1090,SC1091,SC2034 install.sh uninstall.sh lib/*.sh tools/*.sh bin/rex-review; \
 	else echo "shellcheck not installed; ran bash -n only"; fi
+	@if command -v xcrun >/dev/null && xcrun --find swiftc >/dev/null 2>&1; then \
+	  for f in macos/*.swift; do xcrun swiftc -swift-version 5 -typecheck "$$f" || exit 1; done; fi
 	@echo "check passed"
 
 test-linux: ## Install, update and uninstall everything in Docker (DISTROS=...)
