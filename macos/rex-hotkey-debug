@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# rex-hotkey-debug: find out which key combination reaches the Rex hotkey.
+# (make rex-hotkey-debug)
+#
+# Stops the rex-hotkey LaunchAgent so its keys are free, runs the helper in
+# the foreground listening for its keys plus ctrl+shift+grave, and logs every
+# press. Ctrl+C stops it and starts the agent again.
+set -uo pipefail
+
+LABEL="com.dev-terminal-tools.rex-hotkey"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+BIN="${BIN_DIR:-$HOME/.local/bin}/rex-hotkey"
+DOMAIN="gui/$(id -u)"
+
+[ -x "$BIN" ] && [ -f "$PLIST" ] || { echo "rex-hotkey isn't installed: make install rex-hotkey" >&2; exit 1; }
+
+# The keys the agent runs with: its ProgramArguments after the binary.
+keys=()
+while IFS= read -r k; do [ -n "$k" ] && keys+=("$k"); done < <(
+  plutil -extract ProgramArguments json -o - "$PLIST" | tr -d '[]"' | tr ',' '\n' | sed 1d)
+case " ${keys[*]} " in *" ctrl+shift+grave "*) ;; *) keys+=(ctrl+shift+grave) ;; esac
+
+launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null
+restart() { launchctl bootstrap "$DOMAIN" "$PLIST" && printf '\nHotkey agent restarted.\n'; }
+trap restart EXIT
+
+echo "Listening for: ${keys[*]}"
+echo "Press them in any app; each press is logged below. Ctrl+C here to stop."
+REX_HOTKEY_DEBUG=1 "$BIN" "${keys[@]}"

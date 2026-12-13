@@ -38,8 +38,8 @@ layout and `<leader>e` shows or hides the tree.
 An `editor` set in your tuicr `config.toml` takes precedence over
 `REX_REVIEW_EDITOR`.
 
-Run `rex-review open` to open a review tab by hand (`--no-focus` keeps your
-current tab in front).
+Run `rex-review open` (or `make review`) to open a review tab by hand
+(`--no-focus`, or `FOCUS=0` with make, keeps your current tab in front).
 
 ### Claude Code skill
 
@@ -77,7 +77,7 @@ at login. Building needs the Swift compiler (`xcode-select --install`).
 
 For another key: `REX_HOTKEY=ctrl+shift+space make install rex-hotkey`
 (modifiers `ctrl`, `shift`, `alt`, `cmd`; keys `grave`, `space`, `a`-`z`,
-`f1`-`f12`...; several keys separated by spaces). `REX_HOTKEY_DEBUG=1
-rex-hotkey` logs each press, and `rex-hotkey --toggle` shows or hides Rex once.
+`f1`-`f12`...; several keys separated by spaces). If the key does nothing, `make rex-hotkey-debug` logs every press so you can
+see which combination arrives, and `make rex-toggle` shows or hides Rex once.
 If another app already owns the key, the helper exits and says so in
 `~/Library/Logs/rex-hotkey.log`.

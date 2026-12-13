@@ -21,7 +21,7 @@ DISTROS ?= ubuntu:24.04 fedora:41 opensuse/tumbleweed
 # For help, install, update, check-outdated and uninstall, the words after the target are
 # tool names, not targets: turn them into arguments for the scripts
 # and give make an empty rule for each so it doesn't try to build them.
-ARG_TARGETS := help install update check-outdated uninstall keys db
+ARG_TARGETS := help install update check-outdated uninstall keys db review
 ifneq ($(filter $(firstword $(MAKECMDGOALS)),$(ARG_TARGETS)),)
   TOOL_ARGS := $(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
   $(eval $(TOOL_ARGS):;@:)
@@ -31,8 +31,13 @@ empty :=
 space := $(empty) $(empty)
 ONLY := $(if $(TOOL_ARGS),--only $(subst $(space),$(comma),$(strip $(TOOL_ARGS))))
 
+# Every script in the project, for make check.
+SH_SCRIPTS := install.sh uninstall.sh lib/*.sh lib/pm/*.sh tools/*.sh test/*.sh \
+  bin/rex-review bin/db bin/keys macos/rex-hotkey-debug
+PY_SCRIPTS := bin/dbeaver-to-harlequin
+
 .DEFAULT_GOAL := help
-.PHONY: help keys db dbeaver-to-harlequin install install-all check-outdated update uninstall uninstall-all list dry-run check test-linux test-uninstall-linux
+.PHONY: help keys db dbeaver-to-harlequin review rex-toggle rex-hotkey-debug install install-all check-outdated update uninstall uninstall-all list dry-run check test-linux test-uninstall-linux
 
 ##@ Help
 
@@ -101,6 +106,20 @@ endif
 dbeaver-to-harlequin: ## Copy DBeaver's connections into ~/.harlequin.toml (DRY=1 previews, PASSWORDS=1 copies passwords)
 	@bin/dbeaver-to-harlequin $(if $(filter 1,$(DRY)),--dry-run) $(if $(filter 1,$(PASSWORDS)),--passwords)
 
+##@ Rex
+
+ifeq ($(filter review,$(TOOL_ARGS)),)   # `make keys review` prints the review keys instead
+review: ## Open a review tab (tuicr) for this repo; or: make review <dir> (FOCUS=0 keeps this tab in front)
+	@bin/rex-review open $(if $(filter 0,$(FOCUS)),--no-focus) "$(or $(TOOL_ARGS),$(CURDIR))"
+endif
+
+rex-toggle: ## Show or hide Rex once, like the Ctrl+` hotkey (macOS)
+	@command -v rex-hotkey >/dev/null || { echo "rex-hotkey isn't installed: make install rex-hotkey"; exit 1; }
+	@rex-hotkey --toggle
+
+rex-hotkey-debug: ## Log each hotkey press, to find which key works; Ctrl+C stops (macOS)
+	@macos/rex-hotkey-debug
+
 ##@ Info
 
 ifeq ($(filter list,$(TOOL_ARGS)),)   # `make db list` lists connections instead
@@ -114,9 +133,11 @@ dry-run: ## Show what 'make install-all' would run
 ##@ Development
 
 check: ## Syntax-check every script (and shellcheck, if installed)
-	@for f in install.sh uninstall.sh lib/*.sh tools/*.sh bin/rex-review; do bash -n "$$f" || exit 1; done
+	@for f in $(SH_SCRIPTS); do bash -n "$$f" || exit 1; done
+	@if command -v python3 >/dev/null; then \
+	  for f in $(PY_SCRIPTS); do python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$$f" || exit 1; done; fi
 	@if command -v shellcheck >/dev/null; then \
-	  shellcheck -x -s bash -e SC1090,SC1091,SC2034 install.sh uninstall.sh lib/*.sh tools/*.sh bin/rex-review; \
+	  shellcheck -x -s bash -e SC1090,SC1091,SC2034 $(SH_SCRIPTS); \
 	else echo "shellcheck not installed; ran bash -n only"; fi
 	@if command -v xcrun >/dev/null && xcrun --find swiftc >/dev/null 2>&1; then \
 	  for f in macos/*.swift; do xcrun swiftc -swift-version 5 -typecheck "$$f" || exit 1; done; fi

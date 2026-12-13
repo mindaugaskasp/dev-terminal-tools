@@ -56,6 +56,7 @@ LINKS="fd=fdfind"
 | `config/rex/harlequin.lua` | the Rex Cmd+Shift+O action `db-shortcuts` installs |
 | `docs/` | this documentation |
 | `macos/rex-hotkey.swift` | the global hotkey helper `rex-hotkey` builds |
+| `macos/rex-hotkey-debug` | `make rex-hotkey-debug`: logs hotkey presses |
 | `test/*.sh` | the Linux tests `make test-linux` and `make test-uninstall-linux` run in containers |
 
 ## Platforms
@@ -85,3 +86,7 @@ PKG_zypper="poppler-tools"
 PKG_suse="-"              # whole openSUSE family: use the release download
 tool_pre_install_apt() { ...add an APT repository... }
 ```
+
+Every script has a make target; add one when adding a script, and add the
+script to `SH_SCRIPTS` (or `PY_SCRIPTS`) in the Makefile so `make check`
+covers it.
