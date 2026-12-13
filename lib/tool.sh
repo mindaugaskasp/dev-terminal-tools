@@ -133,8 +133,3 @@ t_verify() {
   if defined tool_verify; then tool_verify; else bins_present; fi \
     || { warn "$ID: install reported success, but it isn't found"; return 1; }
 }
-
-t_uninstall() {
-  defined tool_uninstall || die "$ID has no uninstall step; remove it with your package manager"
-  tool_uninstall
-}

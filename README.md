@@ -9,37 +9,50 @@ cd dev-terminal-tools
 make install        # or ./install.sh
 ```
 
-A menu lists every tool, and every missing tool starts selected. Type numbers
-to toggle (`2 5`, `6-9`), `a` for all, `n` for none, then press Enter.
+A menu lists every tool, and every missing tool starts selected:
+
+| Key | Does |
+| --- | --- |
+| ↑ ↓ (or `k` `j`) | move |
+| Tab or Space | toggle the tool and move down (Shift-Tab: move up) |
+| `a` / `n` | select all / none |
+| Enter | install the selection |
+| `q` or Esc | quit without changes |
 
 ## Make targets
 
 | Target | What it does |
 | --- | --- |
 | `make install` | choose tools from the menu |
-| `make all` | install every missing tool |
-| `make <tool>` | install one tool, e.g. `make yazi`, `make k9s` |
-| `make uninstall-<tool>` | run a tool's uninstall step, e.g. `make uninstall-rex-review` |
+| `make install <tool>...` | install these tools, e.g. `make install yazi k9s` |
+| `make install-all` | install every missing tool |
+| `make check-outdated [tool...]` | check installed tools for newer versions; changes nothing |
+| `make update [tool...]` | upgrade installed tools that have a newer version |
+| `make uninstall` | choose tools to remove from a menu of installed ones |
+| `make uninstall <tool>...` | remove these tools |
+| `make uninstall-<tool>` | remove one tool, e.g. `make uninstall-rex-review-agent-skill` |
+| `make uninstall-all` | remove every installed tool |
 | `make list` | list tools and whether they're installed |
-| `make dry-run` | show what `make all` would run |
+| `make dry-run` | show what `make install-all` would run |
 | `make check` | syntax-check every script (and shellcheck, if installed) |
-| `make test-linux` | install everything twice in Docker, on `DISTROS` |
+| `make test-linux` | install, update and uninstall everything in Docker, on `DISTROS` |
 
 Options: `YES=1` answers yes to every question, `DRY=1` only prints commands,
-and `BREW=1` uses Homebrew on Linux. For example: `make all YES=1`,
-`make rex-review DRY=1`.
+and `BREW=1` uses Homebrew on Linux. For example: `make install-all YES=1`,
+`make uninstall bat DRY=1`.
 
-`./install.sh --help` lists the same options for running it directly.
+`./install.sh --help` and `./uninstall.sh --help` list the same options for
+running the scripts directly.
 `BIN_DIR` (default `~/.local/bin`) sets where release binaries and links go.
 
 ## Tools
 
 | Tool | What it is |
 | --- | --- |
-| claude-code | Claude Code (`claude`) from its official installer, plus the global rex-review skill |
+| claude-code | Claude Code (`claude`) from its official installer |
 | yazi | Terminal file manager with file previews |
 | rex | Rex terminal: the macOS app, or the Linux server and CLI |
-| rex-review | Rex review tab for Claude Code changes (see below) |
+| rex-review-agent-skill | Rex review tab for Claude Code: the `rex-review` command, a Stop hook and the global skill (see below) |
 | tuicr | Code review TUI that turns your comments into agent prompts |
 | git-spice | Stacked Git branches and PRs |
 | bat | `cat` with syntax highlighting and git changes |
@@ -61,7 +74,8 @@ and `BREW=1` uses Homebrew on Linux. For example: `make all YES=1`,
 
 Each tool is one file in [`tools/`](tools), named `NN-ID.sh`. `NN` sets the
 menu order, and `ID` is the tool's name. Adding a file adds the tool to the
-menu, to `--only`, and to `make <ID>`. Nothing else needs editing.
+menu, to `make install <ID>`, `make update`, and `make uninstall`. Nothing else
+needs editing.
 
 Most tools need only a description. By default, the script installs the
 package named `ID` and checks for the command `ID`:
@@ -73,7 +87,8 @@ DESC="Git TUI"
 
 Fields cover the common differences: package names per manager, the command
 to check for, a Linux release download, links such as `fd` → `fdfind`, tools
-it requires, and a next-step hint. Hooks cover anything else, such as adding a
+it requires, a next-step hint, and how to find its version and update it.
+Hooks cover anything else, such as adding a
 package repository or writing a config file.
 [`tools/_TEMPLATE.sh`](tools/_TEMPLATE.sh) documents every field and hook.
 
@@ -89,13 +104,19 @@ LINKS="fd=fdfind"
 
 | Path | What it holds |
 | --- | --- |
-| `install.sh` | the menu, options and install order; nothing tool-specific |
+| `install.sh` | installing, checking for updates and upgrading; nothing tool-specific |
+| `uninstall.sh` | removing tools; nothing tool-specific |
 | `lib/core.sh` | output, questions, package managers, downloads, safe links |
 | `lib/tool.sh` | loading tool files and the default install steps |
+| `lib/table.sh` | the tool list and selection, shared by both scripts |
+| `lib/menu.sh` | the arrow-key menu |
+| `lib/update.sh` | finding how a tool was installed, its versions, and upgrading it |
+| `lib/remove.sh` | the default uninstall steps |
 | `lib/claude.sh` | Claude Code `settings.json` edits and skill paths |
 | `tools/*.sh` | one file per tool |
 | `bin/rex-review` | the review tab command |
 | `claude/skills/rex-review/SKILL.md` | the Claude Code skill |
+| `test/in-container.sh` | the Linux test `make test-linux` runs in each container |
 
 ## How tools are installed
 
@@ -108,6 +129,38 @@ LINKS="fd=fdfind"
   - rex: the `rex-app` cask on macOS (macOS 15 or later), with the app's CLI
     linked into `BIN_DIR`. On Linux, its official installer.
   - claude-code: the official installer, on both systems.
+
+## Updating
+
+`make check-outdated` lists each installed tool, how it was installed, and its
+installed and latest versions. `make update` upgrades the outdated ones the
+same way they were installed:
+
+| Installed with | Checked with | Upgraded with |
+| --- | --- | --- |
+| Homebrew | `brew outdated` | `brew upgrade` |
+| apt, dnf | the package manager's upgrade list | upgrading that package |
+| pacman | `pacman -Qu` | not upgraded: Arch upgrades the whole system with `sudo pacman -Syu` |
+| a release download | `--version` against the latest GitHub release | downloading the new release |
+| the tool's own updater | `--version` against the latest version | `claude update`, `tuicr update` |
+
+Rex.app on macOS, when not installed with Homebrew, updates itself: `make
+update` reports a new version and leaves it to Rex's Check for Updates.
+`rex-review-agent-skill` counts as outdated when the command or the skill in
+this repository has changed.
+
+## Uninstalling
+
+`./uninstall.sh` (or `make uninstall`) removes tools the way they were
+installed: `brew uninstall`, the system package manager, or deleting the
+binaries this script downloaded into `BIN_DIR`, plus the links it made. It asks
+before removing anything (default no) and needs `--yes` when there's no
+terminal to ask on. Settings and data stay, such as `~/.claude` and `~/.config`.
+
+Some removals are left to you, and the summary lists them: a tool installed
+some other way (e.g. with cargo), and Rex.app when not installed with
+Homebrew. Removing Claude Code from its official installer deletes
+`~/.local/bin/claude` and `~/.local/share/claude`.
 
 ## Running it again
 
@@ -129,7 +182,8 @@ The script is safe to run any number of times:
 
 ## Rex review tab
 
-`rex-review` adds a Claude Code Stop hook. When Claude Code is running inside a
+`rex-review-agent-skill` installs the `rex-review` command and adds a Claude
+Code Stop hook. When Claude Code is running inside a
 Rex terminal and a turn ends with uncommitted changes, the hook opens a
 **Review** tab next to it:
 
@@ -167,9 +221,10 @@ current tab in front).
 
 ### Claude Code skill
 
-Installing `claude-code` also asks whether to install the **rex-review skill**
-globally, into `~/.claude/skills/rex-review` (or `$CLAUDE_CONFIG_DIR/skills`).
-If Claude Code is already installed, the script only asks about the skill.
+When Claude Code is installed, `rex-review-agent-skill` also asks whether to
+install the **rex-review skill** globally, into `~/.claude/skills/rex-review`
+(or `$CLAUDE_CONFIG_DIR/skills`). Selected together, Claude Code installs
+first.
 
 The Stop hook opens the tab whenever a turn ends with changes. The skill
 instead has Claude open it when a piece of work is finished: done, with its
@@ -178,8 +233,9 @@ tuicr review you paste back. Both share one tab per repository, so they never
 open two tabs for the same repo. The skill's source is
 [`claude/skills/rex-review/SKILL.md`](claude/skills/rex-review/SKILL.md).
 
-If you decline the skill, `make list` shows `installed, skill missing`, and
-the next run asks again. A `rex-review` skill that this script didn't install
+If you decline the skill, `make list` shows `skill missing`, and the next run
+asks again. A `rex-review` skill that this script didn't install
 is never overwritten.
 
-`make uninstall-rex-review` removes the hook, the command and the skill.
+`make uninstall-rex-review-agent-skill` removes the hook, the command and the
+skill.

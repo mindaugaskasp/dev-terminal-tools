@@ -50,9 +50,12 @@ confirm() {
 
 # ---------------------------------------------------------------- temp files
 
-# One temporary directory, removed on exit, even after Ctrl-C.
+# One temporary directory, removed on exit, even after Ctrl-C. EXIT_HOOKS
+# holds extra cleanup, such as showing the cursor the menu hid.
 TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/dev-terminal-tools.XXXXXX")"
-trap 'rm -rf "$TMP_ROOT"' EXIT
+EXIT_HOOKS=""
+cleanup() { eval "$EXIT_HOOKS"; rm -rf "$TMP_ROOT"; }
+trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 # ---------------------------------------------------------------- package managers

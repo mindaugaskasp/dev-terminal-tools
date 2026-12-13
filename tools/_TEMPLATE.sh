@@ -41,6 +41,13 @@ DESC="One line for the menu"
 # link BIN_DIR/name to target (e.g. Debian's fdfind as fd).
 #LINKS="tool=tool-alt"
 
+# Updating (make update). How a tool was installed is detected: Homebrew,
+# apt/dnf/pacman, SELF_UPDATE, or a RELEASE download. These refine it:
+#VERSION_CMD="tool version"   # prints the installed version. Default: "<first BIN> --version"
+#LATEST_URL="https://..."     # page holding the latest version. Default: latest GitHub
+#                             # release of RELEASE_REPO, or of the repository in RELEASE
+#SELF_UPDATE="tool update"    # the tool's own updater, used when no package manager owns it
+
 # Tools this one needs. They're selected with it and installed first.
 #REQUIRES="jq"
 
@@ -54,4 +61,9 @@ DESC="One line for the menu"
 #tool_install()      { ... }  # replaces the package/release install
 #tool_post_install() { ... }  # runs after it, e.g. write a config file
 #tool_verify()       { ... }  # replaces the BINS check after installing
-#tool_uninstall()    { ... }  # enables ./install.sh --uninstall ID
+#tool_uninstall()    { ... }  # replaces the default uninstall (by how it was installed);
+#                             # return 2 to leave it to the user (generic_uninstall stays callable)
+#tool_check()        { ... }  # replaces the update check; prints
+#                             # "method<TAB>installed<TAB>latest<TAB>current|outdated|unknown"
+#tool_update()       { ... }  # replaces the upgrade; return 2 to leave it to the user
+#                             # (generic_check and generic_update stay callable)

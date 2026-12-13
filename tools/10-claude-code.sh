@@ -1,43 +1,34 @@
-# Claude Code from its official installer, then the global rex-review skill.
-DESC="Claude Code agent, plus the global rex-review skill"
+# Claude Code from its official installer. The rex-review skill for it is part
+# of the rex-review-agent-skill tool.
+DESC="Claude Code agent"
 BINS="claude"
-HINT="claude: run 'claude' in a project folder and sign in. With the rex-review skill, Claude opens a Review tab in Rex when work is ready."
+BREW_CASK="claude-code"     # only to recognise a Homebrew install when updating
+SELF_UPDATE="claude update"
+LATEST_URL="https://downloads.claude.ai/claude-code-releases/latest"
+HINT="claude: run 'claude' in a project folder and sign in."
 
 . "$ROOT/lib/claude.sh"
 
-tool_is_installed() { have_claude && skill_current; }
-tool_status() {
-  have_claude || return 0
-  if [ -f "$SKILL_DEST" ]; then echo "installed, skill update pending"; else echo "installed, skill missing"; fi
-}
+tool_is_installed() { have_claude; }
 tool_verify() { have_claude; }
 
-tool_install() {
-  if have_claude; then
-    say "  Claude Code is already installed"
-  else
-    # Official installer (https://code.claude.com/docs): installs into
-    # ~/.local/bin for the current user and must not run under sudo.
-    run bash -c "curl -fsSL https://claude.ai/install.sh | bash" || return 1
-  fi
-  install_skill
-}
+# Official installer (https://code.claude.com/docs): installs into ~/.local/bin
+# for the current user and must not run under sudo.
+tool_install() { run bash -c "curl -fsSL https://claude.ai/install.sh | bash"; }
 
-# The skill tells Claude to open a tuicr Review tab in Rex when work is ready.
-install_skill() {
-  [ -f "$SKILL_SRC" ] || return 0
-  if skill_current; then say "  rex-review skill already installed"; return 0; fi
-  if [ -f "$SKILL_DEST" ] && ! skill_ours; then
-    warn "$SKILL_DEST exists and wasn't installed by this script; leaving it alone"
+# A Homebrew install goes through Homebrew. The official installer's copy is
+# ~/.local/bin/claude, a link into ~/.local/share/claude. Settings and history
+# in ~/.claude stay.
+tool_uninstall() {
+  local bin="$HOME/.local/bin/claude" data="$HOME/.local/share/claude"
+  case "$(update_method)" in brew\ *|cask\ *) generic_uninstall; return ;; esac
+  if [ -L "$bin" ] && case "$(readlink "$bin")" in "$data"/*) true ;; *) false ;; esac; then
+    run rm -f "$bin"
+    run rm -rf "$data"
+    say "  kept your settings and history in $CLAUDE_DIR"
     return 0
   fi
-  if skill_ours; then
-    say "  updating the rex-review skill to this repository's version"
-  else
-    say "The rex-review skill tells Claude Code to open a tuicr Review tab in Rex"
-    say "when a piece of work is ready for you to review. It is installed for every"
-    say "project, in $CLAUDE_DIR/skills/rex-review."
-    confirm "Install the rex-review skill for Claude Code?" || { say "  skipped the skill"; return 0; }
-  fi
-  install_file "$SKILL_SRC" "$SKILL_DEST"
+  say "  Claude Code at $(command -v claude) wasn't installed by Homebrew or the official installer; remove it by hand"
+  return 2
 }
+
