@@ -23,6 +23,8 @@ A menu lists every tool, and every missing tool starts selected:
 
 | Target | What it does |
 | --- | --- |
+| `make help` (or `make`) | targets grouped by task, options, examples, and the tool list |
+| `make help <tool>...` | what a tool is and how it would be installed on this machine |
 | `make install` | choose tools from the menu |
 | `make install <tool>...` | install these tools, e.g. `make install yazi k9s` |
 | `make install-all` | install every missing tool |

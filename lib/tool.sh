@@ -110,6 +110,32 @@ make_links() {
   return 0
 }
 
+# What a tool is and how it would be installed here (make help TOOL).
+t_info() {
+  local status names route bins="${BINS:-$ID}"
+  status="$(t_meta | cut -f3)"
+  if has_hook install; then route="its own install step, in tools/$(basename "$(tool_file "$ID")")"
+  elif [ "$OS" = Darwin ] && [ -n "${BREW_CASK:-}" ]; then route="Homebrew cask $BREW_CASK"
+  else
+    names="$(pkg_names)"
+    if [ "$names" != - ]; then route="$(pm "$PM" label) package: $(printf '%s' "$names" | sed 's/ / or /g')"; fi
+    if [ "$OS" = Linux ]; then
+      names="$(pkg_names brew)"
+      [ "$names" != - ] && route="${route:+$route; else }Homebrew ${names%% *}, if Homebrew is installed"
+      [ -n "${RELEASE:-}" ] && route="${route:+$route; else }the release download into $BIN_DIR"
+    fi
+  fi
+  printf '%s%s%s  %s\n' "$B" "$ID" "$RST" "${DESC:-}"
+  printf '  %-12s %s\n' status "${status:-not installed}" \
+    platform "$DISTRO${DISTRO_LIKE:+ ($DISTRO_LIKE)}, ${PM:-no package manager}" \
+    commands "$bins" \
+    installs "${route:-nothing for this platform}"
+  [ -n "${REQUIRES:-}" ] && printf '  %-12s %s\n' requires "$REQUIRES"
+  [ -n "${LINKS:-}" ]    && printf '  %-12s %s\n' links "$LINKS"
+  [ -n "${HINT:-}" ]     && printf '  %-12s %s\n' "next step" "${HINT#*: }"
+  printf '  %-12s %s\n' file "tools/$(basename "$(tool_file "$ID")")"
+}
+
 t_install() {
   hook pre_install || return 1
   if has_hook install; then hook install || return 1; else generic_install || return 1; fi

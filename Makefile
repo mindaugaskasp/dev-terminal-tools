@@ -1,4 +1,5 @@
 # Make targets over install.sh. Tool names come from the files in tools/.
+# Run make (or make help) for the targets, make help <tool> for one tool.
 #
 #   make install                 choose tools from a menu
 #   make install yazi k9s        install these tools
@@ -17,10 +18,10 @@ UFLAGS := $(if $(filter 1,$(YES)),--yes) $(if $(filter 1,$(DRY)),--dry-run)
 FLAGS := $(if $(filter 1,$(YES)),--yes) $(if $(filter 1,$(DRY)),--dry-run) $(if $(filter 1,$(BREW)),--brew)
 DISTROS ?= ubuntu:24.04 fedora:41 opensuse/tumbleweed
 
-# For install, update, check-outdated and uninstall, the words after the target are
+# For help, install, update, check-outdated and uninstall, the words after the target are
 # tool names, not targets: turn them into arguments for the scripts
 # and give make an empty rule for each so it doesn't try to build them.
-ARG_TARGETS := install update check-outdated uninstall
+ARG_TARGETS := help install update check-outdated uninstall
 ifneq ($(filter $(firstword $(MAKECMDGOALS)),$(ARG_TARGETS)),)
   TOOL_ARGS := $(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
   $(eval $(TOOL_ARGS):;@:)
@@ -33,13 +34,31 @@ ONLY := $(if $(TOOL_ARGS),--only $(subst $(space),$(comma),$(strip $(TOOL_ARGS))
 .DEFAULT_GOAL := help
 .PHONY: help install install-all check-outdated update uninstall uninstall-all list dry-run check test-linux test-uninstall-linux
 
-help: ## Show targets and tools
-	@echo "Targets:"
-	@grep -E '^[a-z%-]+:.*## ' $(MAKEFILE_LIST) | sed -E -e 's/:.*## /	/' -e 's/%/<tool>/' | awk -F'\t' '{printf "  %-22s %s\n", $$1, $$2}'
-	@echo
-	@echo "Options: YES=1 (yes to all questions), DRY=1 (print only), BREW=1 (Homebrew on Linux)"
-	@echo
+##@ Help
+
+help: ## Show this help; make help <tool> shows one tool
+ifeq ($(TOOL_ARGS),)
+	@b=; c=; r=; if [ -t 1 ]; then b=$$'\033[1m' c=$$'\033[36m' r=$$'\033[0m'; fi; \
+	awk -v b="$$b" -v c="$$c" -v r="$$r" 'BEGIN { FS = ":.*## " } \
+	  /^##@ / { printf "\n%s%s%s\n", b, substr($$0, 5), r; next } \
+	  /^[a-z%-]+:.*## / { t = $$1; sub(/%/, "<tool>", t); printf "  %s%-22s%s %s\n", c, t, r, $$2 }' $(MAKEFILE_LIST); \
+	printf '\n%sOptions%s\n' "$$b" "$$r"; \
+	echo "  YES=1                  answer yes to every question"; \
+	echo "  DRY=1                  print the commands without running them"; \
+	echo "  BREW=1                 on Linux, use Homebrew instead of the system package manager"; \
+	printf '\n%sExamples%s\n' "$$b" "$$r"; \
+	echo "  make install yazi k9s          install two tools"; \
+	echo "  make install-all YES=1         install everything missing, no questions"; \
+	echo "  make check-outdated            see what has a newer version"; \
+	echo "  make uninstall bat DRY=1       show what removing bat would run"; \
+	echo "  make help yazi                 what yazi is and how it installs here"; \
+	printf '\n%sTools%s\n' "$$b" "$$r"
 	@./install.sh --list
+else
+	@for t in $(TOOL_ARGS); do ./install.sh --info $$t || exit 1; echo; done
+endif
+
+##@ Install
 
 install: ## Choose tools from a menu; or: make install <tool>...
 	./install.sh $(ONLY) $(FLAGS)
@@ -47,11 +66,15 @@ install: ## Choose tools from a menu; or: make install <tool>...
 install-all: ## Install every missing tool
 	./install.sh --all $(FLAGS)
 
+##@ Update
+
 check-outdated: ## Check for newer versions; or: make check-outdated <tool>...
 	@./install.sh --outdated $(ONLY)
 
 update: ## Upgrade tools with a newer version; or: make update <tool>...
 	./install.sh --update $(ONLY) $(FLAGS)
+
+##@ Uninstall
 
 uninstall: ## Choose tools to remove from a menu; or: make uninstall <tool>...
 	./uninstall.sh $(UFLAGS) $(TOOL_ARGS)
@@ -62,11 +85,15 @@ uninstall-all: ## Remove every installed tool
 uninstall-%: ## Remove one tool, e.g. make uninstall-rex-review-agent-skill
 	./uninstall.sh $(UFLAGS) $*
 
+##@ Info
+
 list: ## List tools and whether they're installed
 	@./install.sh --list
 
 dry-run: ## Show what 'make install-all' would run
 	./install.sh --all --dry-run
+
+##@ Development
 
 check: ## Syntax-check every script (and shellcheck, if installed)
 	@for f in install.sh uninstall.sh lib/*.sh tools/*.sh bin/rex-review; do bash -n "$$f" || exit 1; done
@@ -75,13 +102,13 @@ check: ## Syntax-check every script (and shellcheck, if installed)
 	else echo "shellcheck not installed; ran bash -n only"; fi
 	@echo "check passed"
 
-test-linux: ## Install, update and uninstall everything in Docker (DISTROS="ubuntu:24.04 fedora:41 opensuse/tumbleweed")
+test-linux: ## Install, update and uninstall everything in Docker (DISTROS=...)
 	@for d in $(DISTROS); do \
 	  echo "=== $$d"; \
 	  docker run --rm -v "$(CURDIR):/repo:ro" "$$d" bash /repo/test/in-container.sh || { echo "FAILED on $$d"; exit 1; }; \
 	done; echo "test-linux passed"
 
-test-uninstall-linux: ## Uninstall tool by tool in Docker and check what's left (DISTROS=...)
+test-uninstall-linux: ## Uninstall tool by tool in Docker and check what's left
 	@for d in $(DISTROS); do \
 	  echo "=== $$d"; \
 	  docker run --rm -v "$(CURDIR):/repo:ro" "$$d" bash /repo/test/uninstall-in-container.sh || { echo "FAILED on $$d"; exit 1; }; \

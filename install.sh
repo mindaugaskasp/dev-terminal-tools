@@ -88,6 +88,7 @@ Options:
       --brew            on Linux, use Homebrew instead of the system package manager
       --list            list the tools and whether they're installed
       --ids             print the tool IDs, one per line
+      --info TOOL       show what a tool is and how it would be installed here
   -h, --help            show this help
 
 Each tool is a file in tools/; see tools/_TEMPLATE.sh to add one.
@@ -110,6 +111,9 @@ main() {
       --brew)       USE_BREW=1 ;;
       --ids)        tool_ids; exit 0 ;;
       --list)       mode=list ;;
+      --info)       [ $# -ge 2 ] || die "--info needs a tool"
+                    tool_file "$2" >/dev/null || die "unknown tool: $2 (see --list)"
+                    in_tool "$2" t_info; exit ;;
       --outdated)   mode=outdated ;;
       --update)     mode=update ;;
       -h|--help)    mode=help ;;
