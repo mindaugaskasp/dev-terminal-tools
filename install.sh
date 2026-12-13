@@ -11,19 +11,28 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || echo .)"
 BIN_DIR="${BIN_DIR:-$HOME/.local/bin}"
-CLAUDE_SETTINGS="${CLAUDE_SETTINGS:-$HOME/.claude/settings.json}"
+CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+CLAUDE_SETTINGS="${CLAUDE_SETTINGS:-$CLAUDE_DIR/settings.json}"
+SKILL_SRC="$SCRIPT_DIR/claude/skills/rex-review/SKILL.md"
+SKILL_DEST="$CLAUDE_DIR/skills/rex-review/SKILL.md"
+SKILL_MARK="Installed by dev-terminal-tools"
 REX_APP="/Applications/Rex.app"
 REX_APP_CLI="$REX_APP/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex"
 
-TOOLS="yazi rex rex-review tuicr git-spice ffmpeg poppler imagemagick sevenzip jq fd ripgrep fzf zoxide resvg"
+TOOLS="claude-code yazi rex rex-review tuicr git-spice bat eza btop k9s ffmpeg poppler imagemagick sevenzip jq fd ripgrep fzf zoxide resvg"
 
 describe() {
   case "$1" in
+    claude-code) echo "Claude Code agent, plus the global rex-review skill" ;;
     yazi)        echo "Terminal file manager with file previews" ;;
     rex)         echo "Rex terminal (macOS app, or Linux server and CLI)" ;;
     rex-review)  echo "Rex review tab for Claude Code changes (tuicr + Stop hook)" ;;
     tuicr)       echo "Code review TUI that turns comments into agent prompts" ;;
     git-spice)   echo "Stacked Git branches and PRs" ;;
+    bat)         echo "cat with syntax highlighting and git changes" ;;
+    eza)         echo "Modern ls with git status, icons and a tree view" ;;
+    btop)        echo "System monitor for CPU, memory, disks and processes" ;;
+    k9s)         echo "Terminal UI for Kubernetes clusters" ;;
     ffmpeg)      echo "Video and audio tools (video thumbnails in yazi)" ;;
     poppler)     echo "PDF tools (PDF previews in yazi)" ;;
     imagemagick) echo "Image conversion (more image formats in yazi)" ;;
@@ -141,7 +150,9 @@ pm_refresh() {
 pkg_available() {
   case "$PM" in
     brew)   return 0 ;;
-    apt)    apt-cache show --no-all-versions "$1" 2>/dev/null | grep -q '^Package:' ;;
+    # No grep -q: it exits at the first match, apt-cache then fails on the
+    # closed pipe, and pipefail would report the package as missing.
+    apt)    apt-cache show --no-all-versions "$1" 2>/dev/null | grep '^Package:' >/dev/null ;;
     dnf)    dnf -q info "$1" >/dev/null 2>&1 ;;
     pacman) pacman -Si "$1" >/dev/null 2>&1 ;;
   esac
@@ -166,11 +177,12 @@ pkg_names() {
     pacman:poppler)    echo "poppler" ;;
     dnf:imagemagick)   echo "ImageMagick" ;;
     apt:sevenzip)      echo "7zip p7zip-full" ;;
-    dnf:sevenzip)      echo "7zip p7zip" ;;
+    dnf:sevenzip)      echo "p7zip-plugins 7zip" ;;   # Fedora's 7zip package has no 7z command
     pacman:sevenzip)   echo "7zip p7zip" ;;
     apt:fd|dnf:fd)     echo "fd-find" ;;
     dnf:ffmpeg)        echo "ffmpeg ffmpeg-free" ;;
     pacman:yazi)       echo "yazi" ;;
+    apt:k9s|dnf:k9s)   echo "" ;;
     *:yazi|*:git-spice|*:tuicr) echo "" ;;
     *)                 echo "$t" ;;
   esac
@@ -180,15 +192,20 @@ pkg_names() {
 
 is_installed() {
   case "$1" in
+    claude-code) have_claude && skill_current ;;
     yazi)        have_bin yazi ;;
     rex)         have_bin rex || [ -d "$REX_APP" ] ;;
     rex-review)  [ -x "$BIN_DIR/rex-review" ] && hook_registered ;;
     tuicr)       have_bin tuicr ;;
     git-spice)   have_bin git-spice ;;
+    bat)         have_bin bat || have batcat ;;
+    eza)         have_bin eza ;;
+    btop)        have_bin btop ;;
+    k9s)         have_bin k9s ;;
     ffmpeg)      have ffmpeg ;;
     poppler)     have pdftoppm ;;
     imagemagick) have magick || have convert ;;
-    sevenzip)    have 7zz || have 7z ;;
+    sevenzip)    have 7zz || have 7z || have 7za ;;
     jq)          have jq ;;
     fd)          have_bin fd || have fdfind ;;
     ripgrep)     have rg ;;
@@ -197,6 +214,12 @@ is_installed() {
     resvg)       have_bin resvg ;;
   esac
 }
+
+have_claude() { have_bin claude || [ -x "$HOME/.local/bin/claude" ]; }
+
+# The skill is current when the installed copy matches the repository's.
+# Without the repository (e.g. curl | bash) there is no skill to install.
+skill_current() { [ ! -f "$SKILL_SRC" ] || cmp -s "$SKILL_SRC" "$SKILL_DEST"; }
 
 # ---------------------------------------------------------------- installers
 
@@ -237,6 +260,16 @@ install_fallback() {
       install_release "https://github.com/abhinav/git-spice/releases/latest/download/git-spice.Linux-$ARCH.tar.gz" git-spice ;;
     resvg)
       install_release "https://github.com/linebender/resvg/releases/latest/download/resvg-linux-$ARCH.tar.gz" resvg ;;
+    eza)
+      install_release "https://github.com/eza-community/eza/releases/latest/download/eza_$ARCH-unknown-linux-gnu.tar.gz" eza ;;
+    btop)
+      install_release "https://github.com/aristocratos/btop/releases/latest/download/btop-$ARCH-unknown-linux-musl.tar.gz" btop ;;
+    k9s)
+      local k9s_arch=amd64; [ "$ARCH" = aarch64 ] && k9s_arch=arm64
+      install_release "https://github.com/derailed/k9s/releases/latest/download/k9s_Linux_$k9s_arch.tar.gz" k9s ;;
+    bat)
+      local bat_tag; bat_tag="$(latest_tag sharkdp/bat)" || return 1
+      install_release "https://github.com/sharkdp/bat/releases/download/$bat_tag/bat-$bat_tag-$ARCH-unknown-linux-gnu.tar.gz" bat ;;
     tuicr)
       local tag; tag="$(latest_tag agavra/tuicr)" || return 1
       install_release "https://github.com/agavra/tuicr/releases/download/$tag/tuicr-${tag#v}-$ARCH-unknown-linux-gnu.tar.gz" tuicr ;;
@@ -308,6 +341,49 @@ install_fd() {
   return 0
 }
 
+install_bat() {
+  install_generic bat || return 1
+  # Debian and Ubuntu call the binary batcat.
+  if ! have_bin bat && have batcat; then safe_link "$(command -v batcat)" bat; fi
+  return 0
+}
+
+install_claude_code() {
+  if have_claude; then
+    say "  Claude Code is already installed"
+  else
+    # Official native installer: https://code.claude.com/docs
+    # It installs into ~/.local/bin for the current user and must not run under sudo.
+    run bash -c "curl -fsSL https://claude.ai/install.sh | bash" || return 1
+  fi
+  install_claude_skill
+}
+
+# Install the rex-review skill into the global Claude Code skills folder, so
+# Claude opens a tuicr Review tab in Rex when a piece of work is ready.
+install_claude_skill() {
+  [ -f "$SKILL_SRC" ] || { warn "claude/skills/rex-review/SKILL.md not found: run ./install.sh from the repository to install the skill"; return 0; }
+  if skill_current; then say "  rex-review skill already installed"; return 0; fi
+  if [ -f "$SKILL_DEST" ] && ! grep -q "$SKILL_MARK" "$SKILL_DEST"; then
+    warn "$SKILL_DEST exists and wasn't installed by this script; leaving it alone"
+    return 0
+  fi
+  if [ -f "$SKILL_DEST" ]; then
+    say "  updating the rex-review skill to this repository's version"
+  else
+    say "The rex-review skill tells Claude Code to open a tuicr Review tab in Rex"
+    say "when a piece of work is ready for you to review. It is installed for every"
+    say "project, in $CLAUDE_DIR/skills/rex-review."
+    confirm "Install the rex-review skill for Claude Code?" || { say "  skipped the skill"; return 0; }
+  fi
+  run mkdir -p "$(dirname "$SKILL_DEST")"
+  run cp "$SKILL_SRC" "$SKILL_DEST.tmp"
+  run mv -f "$SKILL_DEST.tmp" "$SKILL_DEST"
+  [ "$DRY_RUN" = 1 ] || say "  installed $SKILL_DEST"
+  have_bin rex-review || is_selected rex-review \
+    || say "  the skill works best with rex-review: ./install.sh --only rex-review"
+}
+
 install_rex_review() {
   local src="$SCRIPT_DIR/bin/rex-review"
   [ -f "$src" ] || { warn "bin/rex-review not found: clone the repository and run ./install.sh from it"; return 1; }
@@ -360,7 +436,7 @@ edit_settings() {
 }
 
 uninstall_review() {
-  info "Removing the Rex review tab setup"
+  info "Removing the Rex review tab, its Claude Code hook and skill"
   have jq || die "jq is needed to edit $CLAUDE_SETTINGS"
   if hook_registered; then
     if [ "$DRY_RUN" = 1 ]; then
@@ -377,6 +453,10 @@ uninstall_review() {
   fi
   run rm -f "$BIN_DIR/rex-review"
   run rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/rex-review"
+  if [ -f "$SKILL_DEST" ] && grep -q "$SKILL_MARK" "$SKILL_DEST"; then
+    run rm -f "$SKILL_DEST"
+    run rmdir "$(dirname "$SKILL_DEST")" 2>/dev/null || true
+  fi
 }
 
 install_tool() {
@@ -385,6 +465,8 @@ install_tool() {
     rex)        install_rex ;;
     rex-review) install_rex_review ;;
     fd)         install_fd ;;
+    bat)        install_bat ;;
+    claude-code) install_claude_code ;;
     *)          install_generic "$1" ;;
   esac
 }
@@ -415,7 +497,9 @@ print_list() { # print_list [menu]
   local i=0 t mark status
   for t in $TOOLS; do
     i=$((i + 1))
-    if is_installed "$t"; then status="${GRN}installed$RST"; else status=""; fi
+    if is_installed "$t"; then status="${GRN}installed$RST"
+    elif [ "$t" = claude-code ] && have_claude; then status="${YEL}installed, skill missing$RST"
+    else status=""; fi
     if [ "${1:-}" = menu ]; then
       if is_selected "$t"; then mark="${GRN}[x]$RST"; else mark="[ ]"; fi
       printf ' %2d) %s %-12s %s%s%s %s\n' "$i" "$mark" "$t" "$DIM" "$(describe "$t")" "$RST" "$status"
@@ -476,7 +560,7 @@ Options:
   -n, --dry-run         print the commands without running them
       --brew            on Linux, use Homebrew instead of the system package manager
       --list            list the tools and whether they are installed
-      --uninstall-review  remove rex-review and its Claude Code hook
+      --uninstall-review  remove rex-review, its Claude Code hook and skill
   -h, --help            show this help
 
 Tools:
@@ -509,15 +593,20 @@ main() {
   case "$mode" in
     all)  select_missing ;;
     only) for t in $(echo "$only" | tr ',' ' '); do
-            describe "$t" | grep -q . || die "unknown tool: $t (see --list)"
+            [ -n "$(describe "$t")" ] || die "unknown tool: $t (see --list)"
             select_tool "$t"
           done ;;
     menu) select_missing; menu ;;
   esac
   add_requirements
 
-  local todo=""
-  for t in $TOOLS; do is_selected "$t" && todo="$todo $t"; done
+  # Tools that need other tools (rex-review needs jq) go last.
+  local todo="" later=""
+  for t in $TOOLS; do
+    is_selected "$t" || continue
+    if [ -n "$(requires "$t")" ]; then later="$later $t"; else todo="$todo $t"; fi
+  done
+  todo="$todo$later"
   [ -n "$todo" ] || { say "Nothing to install: every tool is already installed."; exit 0; }
 
   detect_pm
@@ -556,6 +645,7 @@ verify_tool() {
   hash -r 2>/dev/null || true
   case "$1" in
     rex-review) [ -x "$BIN_DIR/rex-review" ] ;;      # the hook itself is optional
+    claude-code) have_claude ;;                       # the skill itself is optional
     rex) is_installed rex || [ -x /usr/bin/rex ] || [ -x /usr/local/bin/rex ] ;;
     *) is_installed "$1" ;;
   esac || { warn "$1: install reported success, but it isn't found"; return 1; }
@@ -571,6 +661,10 @@ next_steps() {
     tips="$tips\n  zoxide: add to your shell rc:  eval \"\$(zoxide init zsh)\"   (or bash)" ;; esac
   case "$list" in *" yazi "*)
     tips="$tips\n  yazi: run 'yazi'. To cd into the folder you quit in, add the 'y' wrapper:\n        https://yazi-rs.github.io/docs/quick-start#shell-wrapper" ;; esac
+  case "$list" in *" claude-code "*)
+    tips="$tips\n  claude: run 'claude' in a project folder and sign in. With the rex-review skill,\n        Claude opens a Review tab in Rex when a piece of work is ready." ;; esac
+  case "$list" in *" bat "*|*" eza "*)
+    tips="$tips\n  bat/eza: optional aliases for your shell rc:  alias cat=bat  ls=eza  ll='eza -l --git'" ;; esac
   case "$list" in *" git-spice "*)
     tips="$tips\n  git-spice: run 'git-spice repo init' in a repo; alias gs=git-spice is common" ;; esac
   case "$list" in *" rex-review "*)

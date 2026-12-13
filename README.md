@@ -16,11 +16,16 @@ to toggle (`2 5`, `6-9`), `a` for all, `n` for none, then press Enter.
 
 | Tool | What it is |
 | --- | --- |
+| claude-code | Claude Code (`claude`) from its official installer, plus the global rex-review skill |
 | yazi | Terminal file manager with file previews |
 | rex | Rex terminal: the macOS app, or the Linux server and CLI |
 | rex-review | Rex review tab for Claude Code changes (see below) |
 | tuicr | Code review TUI that turns your comments into agent prompts |
 | git-spice | Stacked Git branches and PRs |
+| bat | `cat` with syntax highlighting and git changes |
+| eza | Modern `ls` with git status, icons and a tree view |
+| btop | System monitor for CPU, memory, disks and processes |
+| k9s | Terminal UI for Kubernetes clusters |
 | ffmpeg | Video and audio tools (video thumbnails in yazi) |
 | poppler | PDF tools (PDF previews in yazi) |
 | imagemagick | Image conversion (more image formats in yazi) |
@@ -41,7 +46,7 @@ to toggle (`2 5`, `6-9`), `a` for all, `n` for none, then press Enter.
 -n, --dry-run           print the commands without running them
     --brew              on Linux, use Homebrew instead of apt/dnf/pacman
     --list              list the tools and whether they're installed
-    --uninstall-review  remove rex-review and its Claude Code hook
+    --uninstall-review  remove rex-review, its Claude Code hook and skill
 ```
 
 `BIN_DIR` (default `~/.local/bin`) sets where release binaries and links go.
@@ -65,7 +70,7 @@ The script is safe to run any number of times:
   that aren't on your PATH yet.
 - Release binaries download to a temporary folder and move into place in one
   step, so an interrupted run never leaves a half-written binary.
-- Links (`rex`, `fd` → `fdfind`) are only created where nothing exists or a
+- Links (`rex`, `fd` → `fdfind`, `bat` → `batcat`) are only created where nothing exists or a
   link already does. A real file is never replaced.
 - The Claude Code hook is added only once. `settings.json` is edited in place,
   so a symlinked file (e.g. from a dotfiles repo) stays a symlink. Nothing is
@@ -99,8 +104,28 @@ and does nothing outside Rex.
 | `REX_REVIEW_EDITOR=nvim` | what `e` opens files with (default: yazi) |
 | `git config rex-review.enabled false` | turn the hook off for one repo |
 
-Run `rex-review open` to open a review tab by hand. Run
-`./install.sh --uninstall-review` to remove the hook and the command.
+Run `rex-review open` to open a review tab by hand (`--no-focus` keeps your
+current tab in front).
+
+### Claude Code skill
+
+Installing `claude-code` also asks whether to install the **rex-review skill**
+globally, into `~/.claude/skills/rex-review` (or `$CLAUDE_CONFIG_DIR/skills`).
+If Claude Code is already installed, the script only asks about the skill.
+
+The Stop hook opens the tab whenever a turn ends with changes. The skill
+instead has Claude open it when a piece of work is finished: done, with its
+checks passing. Claude then tells you the tab is open, and works through a
+tuicr review you paste back. Both use one tab per repository, so they never
+open two tabs for the same repo. The skill's source is
+[`claude/skills/rex-review/SKILL.md`](claude/skills/rex-review/SKILL.md).
+
+If you decline, `--list` shows `installed, skill missing`, and the next run
+asks again. A `rex-review` skill that this script didn't install is never
+overwritten. An updated skill in the repository replaces the installed copy on
+the next run.
+
+`./install.sh --uninstall-review` removes the hook, the command and the skill.
 
 An `editor` set in tuicr's own `config.toml` takes precedence over
 `REX_REVIEW_EDITOR`.

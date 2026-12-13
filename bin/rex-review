@@ -4,7 +4,9 @@
 # The tab runs tuicr on the working tree. When you quit tuicr it waits, and it
 # closes itself as soon as the changes are committed (the working tree is clean).
 #
-#   rex-review open [DIR]   open a review tab for the repo at DIR (default: .)
+#   rex-review open [--no-focus] [DIR]
+#                           open a review tab for the repo at DIR (default: .);
+#                           --no-focus leaves the current tab in front
 #   rex-review hook         Claude Code Stop hook: reads the hook JSON on stdin
 #   rex-review watch DIR    what runs inside the tab (you don't call this)
 #
@@ -137,7 +139,10 @@ cmd_watch() {
 }
 
 case "${1:-}" in
-  open)  shift; cmd_open "${1:-.}" true ;;
+  open)
+    shift; focus=true
+    case "${1:-}" in --no-focus) focus=false; shift ;; --focus) shift ;; esac
+    cmd_open "${1:-.}" "$focus" ;;
   hook)  cmd_hook ;;
   watch) shift; [ -n "${1:-}" ] || die "watch needs a directory"; cmd_watch "$1" ;;
   -h|--help|help|"") sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
