@@ -127,9 +127,10 @@ t_info() {
   fi
   printf '%s%s%s  %s\n' "$B" "$ID" "$RST" "${DESC:-}"
   printf '  %-12s %s\n' status "${status:-not installed}" \
-    platform "$DISTRO${DISTRO_LIKE:+ ($DISTRO_LIKE)}, ${PM:-no package manager}" \
-    commands "$bins" \
-    installs "${route:-nothing for this platform}"
+    platform "$DISTRO${DISTRO_LIKE:+ ($DISTRO_LIKE)}, ${PM:-no package manager}"
+  # Tools with their own installed check may provide no command at all.
+  if [ -n "${BINS:-}" ] || ! has_hook is_installed; then printf '  %-12s %s\n' commands "$bins"; fi
+  printf '  %-12s %s\n' installs "${route:-nothing for this platform}"
   [ -n "${REQUIRES:-}" ] && printf '  %-12s %s\n' requires "$REQUIRES"
   [ -n "${LINKS:-}" ]    && printf '  %-12s %s\n' links "$LINKS"
   [ -n "${HINT:-}" ]     && printf '  %-12s %s\n' "next step" "${HINT#*: }"

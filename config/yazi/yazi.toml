@@ -1,0 +1,9 @@
+# Installed by dev-terminal-tools (yazi-config). Remove with make uninstall-yazi-config.
+# Edit freely: once you change this file, dev-terminal-tools never updates
+# or removes it.
+# Options: https://yazi-rs.github.io/docs/configuration/yazi
+
+[mgr]
+# Column widths: parent folder, file list, preview. 0 hides the parent
+# column, so the preview gets 7/10 of the width.
+ratio = [0, 3, 7]

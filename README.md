@@ -54,6 +54,7 @@ running the scripts directly.
 | --- | --- |
 | claude-code | Claude Code (`claude`) from its official installer |
 | yazi | Terminal file manager with file previews |
+| yazi-config | yazi layout: no parent-folder column, file list 30%, preview 70% (see below) |
 | rex | Rex terminal: the macOS app, or the Linux server and CLI |
 | rex-review-agent-skill | Rex review tab for Claude Code: the `rex-review` command, a Stop hook and the global skill (see below) |
 | tuicr | Code review TUI that turns your comments into agent prompts |
@@ -121,6 +122,7 @@ LINKS="fd=fdfind"
 | `tools/*.sh` | one file per tool |
 | `bin/rex-review` | the review tab command |
 | `claude/skills/rex-review/SKILL.md` | the Claude Code skill |
+| `config/yazi/yazi.toml` | the yazi layout `yazi-config` installs |
 | `test/*.sh` | the Linux tests `make test-linux` and `make test-uninstall-linux` run in containers |
 
 ## Platforms
@@ -211,6 +213,19 @@ The script is safe to run any number of times:
 - After each install, the script checks that the tool is really there.
 - When `bin/rex-review` or the skill changes in the repository, the next run
   updates the installed copy.
+
+## yazi layout
+
+`yazi-config` installs [`config/yazi/yazi.toml`](config/yazi/yazi.toml) into
+`~/.config/yazi` (or `$YAZI_CONFIG_HOME`). It sets the column ratio to
+`[0, 3, 7]`: no parent-folder column, the file list at 30% and the preview at
+70%. yazi redraws to fill its Rex pane, so resizing the pane resizes the
+columns too; to change the split, edit `ratio` in that file.
+
+The file is yours once you edit it: updates and `make uninstall-yazi-config`
+only touch it while it's exactly what was installed (a copy is kept in
+`~/.local/state/dev-terminal-tools`). An existing `yazi.toml` you wrote is
+never touched; the installer prints the line to add instead.
 
 ## Rex review tab
 
