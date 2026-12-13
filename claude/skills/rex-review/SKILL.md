@@ -3,7 +3,7 @@ name: rex-review
 description: Opens a tuicr Review tab in Rex so the user can review your uncommitted changes. Use when a reviewable piece of work is finished in a git repository while you run inside Rex ($REX_BLOCK is set), or when the user asks to review your changes.
 ---
 
-<!-- Installed by dev-terminal-tools (install.sh). Remove with ./install.sh --uninstall-review. -->
+<!-- Installed by dev-terminal-tools (install.sh). Remove with make uninstall-rex-review. -->
 
 # Review in Rex
 
