@@ -4,7 +4,7 @@ Installs a set of terminal tools for development on macOS and Linux, and sets
 up a Rex review tab for Claude Code changes.
 
 ```bash
-git clone <this repo> dev-terminal-tools
+git clone git@github.com:mindaugaskasp/dev-terminal-tools.git
 cd dev-terminal-tools
 make install        # or ./install.sh
 ```
