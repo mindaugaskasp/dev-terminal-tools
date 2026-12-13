@@ -9,6 +9,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$ROOT/lib/core.sh"
+. "$ROOT/lib/pm.sh"
 . "$ROOT/lib/tool.sh"
 . "$ROOT/lib/update.sh"
 . "$ROOT/lib/table.sh"
@@ -24,8 +25,8 @@ run_updates() {
   if [ -n "$2" ]; then select_only "$2"
   else for i in "${!IDS[@]}"; do [ -n "${STATUSES[i]}" ] && select_tool "${IDS[i]}"; done; fi
 
-  detect_pm
-  prepare_update
+  pm_setup
+  pm_prepare update
   printf '\n%s%-22s %-8s %-16s %-16s %s%s\n' "$B" TOOL METHOD INSTALLED LATEST STATE "$RST"
   for i in "${!IDS[@]}"; do
     id="${IDS[i]}"
@@ -144,10 +145,11 @@ main() {
   todo="$todo$later"
   [ -n "$todo" ] || { say "Nothing to install: every tool is already installed."; exit 0; }
 
-  detect_pm
+  pm_setup
   info "Installing:$todo ${DIM}(with $PM)$RST"
   [ -n "$SUDO" ] && [ "$DRY_RUN" = 0 ] && sudo -v
-  [ "$PM" != brew ] && pm_refresh
+  pm "$PM" refresh
+  [ "$OS" = Linux ] && { ensure_base || warn "couldn't install every basic command"; }
 
   local done_list="" skipped="" failed=""
   for id in $todo; do

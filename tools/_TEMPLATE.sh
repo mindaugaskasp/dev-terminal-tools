@@ -4,11 +4,19 @@
 #
 # A tool file is sourced in its own subshell. These variables are available:
 #   ID        the tool's ID          ROOT     the repository
-#   OS        Darwin or Linux        PM       brew, apt, dnf or pacman
-#   ARCH      x86_64 or aarch64      GOARCH   amd64 or arm64
+#   OS        Darwin or Linux        PM       the package manager: apt, dnf, zypper,
+#   ARCH      x86_64 or aarch64                 pacman or brew (a backend in lib/pm/)
+#   GOARCH    amd64 or arm64         DISTRO   macos, or os-release ID: ubuntu, fedora...
+#   DISTRO_LIKE  its families (os-release ID_LIKE): debian, rhel fedora, suse...
 #   BIN_DIR   where release binaries and links go (default ~/.local/bin)
-# and the helpers in lib/core.sh: say, warn, run, have, have_bin, confirm,
-# pkg_available, pkg_install, install_release, safe_link, install_file.
+# and the helpers: say, warn, run, have, have_bin, confirm, install_release,
+# safe_link, install_file (lib/core.sh); pkg_available, pkg_install, and
+# pm MANAGER OPERATION ARGS... for any backend (lib/pm.sh).
+#
+# Platform variants: any field or hook below can be set for one platform by
+# adding a suffix, and the most specific one wins:
+#   distro (PKG_ubuntu) > family (PKG_debian) > package manager (PKG_apt) > none (PKG)
+# e.g. PKG_suse="-", or tool_pre_install_apt() { ... } to add an APT repository.
 #
 # Every field is optional except DESC. Most tools need only DESC, and the
 # rest is worked out: install package ID with the package manager, and call
@@ -19,14 +27,14 @@ DESC="One line for the menu"
 # Commands that show the tool is installed; any one is enough. Default: ID.
 #BINS="tool tool-alt"
 
-# Package names. PKG applies to every manager; PKG_<pm> overrides it for one.
-# Several names are tried in order (first available wins). "-" means the
-# tool isn't packaged for that manager. Default: ID.
+# Package names. PKG applies everywhere; a suffixed PKG overrides it (see
+# above). Several names are tried in order (first available wins). "-" means
+# the tool isn't packaged there. Default: ID.
 #PKG="tool"
 #PKG_apt="tool-utils"
+#PKG_ubuntu="tool-ubuntu"   # beats PKG_apt on Ubuntu (and on distros like it)
 #PKG_dnf="-"
-#PKG_pacman="tool"
-#PKG_brew="tool"
+#PKG_brew="tool"            # Homebrew, on macOS and as the Linux fallback
 #BREW_CASK="tool-app"       # macOS: install this cask instead of a formula
 
 # Linux fallback when no package exists and Homebrew isn't installed: a
@@ -41,8 +49,8 @@ DESC="One line for the menu"
 # link BIN_DIR/name to target (e.g. Debian's fdfind as fd).
 #LINKS="tool=tool-alt"
 
-# Updating (make update). How a tool was installed is detected: Homebrew,
-# apt/dnf/pacman, SELF_UPDATE, or a RELEASE download. These refine it:
+# Updating (make update). How a tool was installed is detected: a package
+# manager, SELF_UPDATE, or a RELEASE download. These refine it:
 #VERSION_CMD="tool version"   # prints the installed version. Default: "<first BIN> --version"
 #LATEST_URL="https://..."     # page holding the latest version. Default: latest GitHub
 #                             # release of RELEASE_REPO, or of the repository in RELEASE

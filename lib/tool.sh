@@ -1,4 +1,4 @@
-# Loading tool files and the generic install steps. Sourced by install.sh.
+# Loading tool files and the generic install steps. Sourced after lib/pm.sh.
 #
 # A tool is one file, tools/NN-ID.sh: NN orders the menu, ID names the tool.
 # The fields and hooks a tool file can set are documented in tools/_TEMPLATE.sh.
@@ -37,11 +37,10 @@ in_tool() {
     ID="$id"
     # shellcheck disable=SC1090
     . "$(tool_file "$id")" || exit 1
+    apply_overrides
     "$@"
   )
 }
-
-defined() { declare -F "$1" >/dev/null; }
 
 # ---------------------------------------------------------------- generic steps (run via in_tool)
 
@@ -51,25 +50,18 @@ bins_present() {
   return 1
 }
 
-t_installed() { if defined tool_is_installed; then tool_is_installed; else bins_present; fi; }
+t_installed() { if has_hook is_installed; then hook is_installed; else bins_present; fi; }
 
 # One line of metadata: description, requirements and status, tab separated.
 t_meta() {
   local status=""
   if t_installed; then status=installed
-  elif defined tool_status; then status="$(tool_status || true)"
+  elif has_hook status; then status="$(hook status || true)"
   fi
   printf '%s\t%s\t%s\n' "${DESC:-}" "${REQUIRES:-}" "$status"
 }
 
 t_hint() { [ -n "${HINT:-}" ] && printf '  %s\n' "$HINT"; return 0; }
-
-# Package names for this package manager: PKG_<pm>, else PKG, else the ID.
-# "-" means the tool isn't packaged there.
-pkg_names() {
-  local var="PKG_$PM"
-  eval "printf '%s\n' \"\${$var-\${PKG-\$ID}}\""
-}
 
 # Expand {arch}, {goarch}, {tag} and {version} in RELEASE.
 release_url() {
@@ -82,29 +74,29 @@ release_url() {
                               -e "s#{tag}#$tag#g" -e "s#{version}#${tag#v}#g"
 }
 
-# The default install: a package from PM; on Linux, then Homebrew if it is
-# installed, then the RELEASE archive.
+# The default install: a cask on macOS when BREW_CASK is set; else a package
+# from the system's manager; on Linux, then Homebrew if it's installed, then
+# the RELEASE archive.
 generic_install() {
   local names name
-  if [ "$PM" = brew ] && [ "$OS" = Darwin ] && [ -n "${BREW_CASK:-}" ]; then
-    run brew install --cask "$BREW_CASK"; return
-  fi
+  if [ "$OS" = Darwin ] && [ -n "${BREW_CASK:-}" ]; then pm cask install "$BREW_CASK"; return; fi
   names="$(pkg_names)"
   if [ "$names" != "-" ]; then
     for name in $names; do
-      if pkg_available "$name"; then pkg_install "$name"; return; fi
+      if pm "$PM" available "$name"; then pm "$PM" install "$name"; return; fi
     done
   fi
   [ "$OS" = Linux ] || { warn "$ID: no package for $PM"; return 1; }
-  if [ "$PM" != brew ] && have brew && [ "${PKG_brew-x}" != "-" ]; then
-    run brew install "${PKG_brew:-${PKG:-$ID}}"; return
+  names="$(pkg_names brew)"
+  if [ "$PM" != brew ] && have brew && [ "$names" != "-" ]; then
+    pm brew install "${names%% *}"; return
   fi
   if [ -n "${RELEASE:-}" ]; then
     local url bins="${BINS:-$ID}"
     url="$(release_url)" || return 1
     install_release "$url" ${RELEASE_BINS:-${bins%% *}}; return
   fi
-  warn "$ID: no $PM package, no Homebrew, and no release download"
+  warn "$ID: no $(pm "$PM" label) package, no Homebrew, and no release download"
   return 1
 }
 
@@ -119,10 +111,10 @@ make_links() {
 }
 
 t_install() {
-  if defined tool_pre_install; then tool_pre_install || return 1; fi
-  if defined tool_install; then tool_install || return 1; else generic_install || return 1; fi
+  hook pre_install || return 1
+  if has_hook install; then hook install || return 1; else generic_install || return 1; fi
   make_links
-  if defined tool_post_install; then tool_post_install || return 1; fi
+  hook post_install || return 1
   return 0
 }
 
@@ -130,6 +122,6 @@ t_install() {
 t_verify() {
   [ "$DRY_RUN" = 1 ] && return 0
   hash -r 2>/dev/null || true
-  if defined tool_verify; then tool_verify; else bins_present; fi \
+  if has_hook verify; then hook verify; else bins_present; fi \
     || { warn "$ID: install reported success, but it isn't found"; return 1; }
 }

@@ -29,6 +29,15 @@ run() {
 }
 
 have() { command -v "$1" >/dev/null 2>&1; }
+defined() { declare -F "$1" >/dev/null; }
+
+# same_file A B: identical contents. Uses cmp when there is one (minimal
+# containers may lack it).
+same_file() {
+  [ -f "$1" ] && [ -f "$2" ] || return 1
+  if have cmp; then cmp -s "$1" "$2"
+  else [ "$(cksum <"$1")" = "$(cksum <"$2")" ]; fi
+}
 # On PATH, or already in BIN_DIR (which may not be on PATH yet).
 have_bin() { have "$1" || [ -x "$BIN_DIR/$1" ]; }
 
@@ -57,75 +66,6 @@ EXIT_HOOKS=""
 cleanup() { eval "$EXIT_HOOKS"; rm -rf "$TMP_ROOT"; }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
-
-# ---------------------------------------------------------------- package managers
-
-PM="" SUDO=""
-
-# Pick the package manager: Homebrew on macOS; apt, dnf or pacman on Linux,
-# then Homebrew. --brew prefers Homebrew on Linux too.
-detect_pm() {
-  if [ "$OS" = Darwin ]; then PM=brew
-  elif [ "$USE_BREW" = 1 ] && have brew; then PM=brew
-  elif have apt-get; then PM=apt
-  elif have dnf; then PM=dnf
-  elif have pacman; then PM=pacman
-  elif have brew; then PM=brew
-  else die "no supported package manager found (apt, dnf, pacman or Homebrew)"
-  fi
-  if [ "$PM" != brew ] && [ "$(id -u)" != 0 ]; then
-    have sudo || die "sudo is needed to install packages with $PM (or run as root)"
-    SUDO=sudo
-  fi
-  [ "$PM" = brew ] && ensure_brew
-  return 0
-}
-
-ensure_brew() {
-  have brew && return 0
-  local p
-  for p in /opt/homebrew/bin/brew /usr/local/bin/brew /home/linuxbrew/.linuxbrew/bin/brew; do
-    [ -x "$p" ] && { eval "$("$p" shellenv)"; return 0; }
-  done
-  warn "Homebrew is not installed."
-  confirm "Install Homebrew from https://brew.sh now?" || die "Homebrew is required on macOS"
-  run /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-  [ "$DRY_RUN" = 1 ] && return 0
-  for p in /opt/homebrew/bin/brew /usr/local/bin/brew; do
-    [ -x "$p" ] && { eval "$("$p" shellenv)"; return 0; }
-  done
-  die "Homebrew installed, but brew was not found"
-}
-
-# Refresh package lists once per run.
-pm_refresh() {
-  case "$PM" in
-    apt) run $SUDO apt-get update -qq ;;
-    pacman) # Fresh containers have no package database yet.
-      if [ -z "$(ls -A /var/lib/pacman/sync 2>/dev/null)" ]; then run $SUDO pacman -Sy --noconfirm; fi ;;
-  esac
-  return 0
-}
-
-pkg_available() {
-  case "$PM" in
-    brew)   return 0 ;;
-    # No grep -q: it exits at the first match, apt-cache then fails on the
-    # closed pipe, and pipefail would report the package as missing.
-    apt)    apt-cache show --no-all-versions "$1" 2>/dev/null | grep '^Package:' >/dev/null ;;
-    dnf)    dnf -q info "$1" >/dev/null 2>&1 ;;
-    pacman) pacman -Si "$1" >/dev/null 2>&1 ;;
-  esac
-}
-
-pkg_install() {
-  case "$PM" in
-    brew)   run brew install "$@" ;;
-    apt)    run $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$@" ;;
-    dnf)    run $SUDO dnf install -y -q "$@" ;;
-    pacman) run $SUDO pacman -S --needed --noconfirm "$@" ;;
-  esac
-}
 
 # ---------------------------------------------------------------- downloads and links
 

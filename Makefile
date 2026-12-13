@@ -15,7 +15,7 @@
 SHELL := /bin/bash
 UFLAGS := $(if $(filter 1,$(YES)),--yes) $(if $(filter 1,$(DRY)),--dry-run)
 FLAGS := $(if $(filter 1,$(YES)),--yes) $(if $(filter 1,$(DRY)),--dry-run) $(if $(filter 1,$(BREW)),--brew)
-DISTROS ?= ubuntu:24.04 fedora:41
+DISTROS ?= ubuntu:24.04 fedora:41 opensuse/tumbleweed
 
 # For install, update, check-outdated and uninstall, the words after the target are
 # tool names, not targets: turn them into arguments for the scripts
@@ -31,7 +31,7 @@ space := $(empty) $(empty)
 ONLY := $(if $(TOOL_ARGS),--only $(subst $(space),$(comma),$(strip $(TOOL_ARGS))))
 
 .DEFAULT_GOAL := help
-.PHONY: help install install-all check-outdated update uninstall uninstall-all list dry-run check test-linux
+.PHONY: help install install-all check-outdated update uninstall uninstall-all list dry-run check test-linux test-uninstall-linux
 
 help: ## Show targets and tools
 	@echo "Targets:"
@@ -75,8 +75,14 @@ check: ## Syntax-check every script (and shellcheck, if installed)
 	else echo "shellcheck not installed; ran bash -n only"; fi
 	@echo "check passed"
 
-test-linux: ## Install, update and uninstall everything in Docker (DISTROS="ubuntu:24.04 fedora:41")
+test-linux: ## Install, update and uninstall everything in Docker (DISTROS="ubuntu:24.04 fedora:41 opensuse/tumbleweed")
 	@for d in $(DISTROS); do \
 	  echo "=== $$d"; \
 	  docker run --rm -v "$(CURDIR):/repo:ro" "$$d" bash /repo/test/in-container.sh || { echo "FAILED on $$d"; exit 1; }; \
 	done; echo "test-linux passed"
+
+test-uninstall-linux: ## Uninstall tool by tool in Docker and check what's left (DISTROS=...)
+	@for d in $(DISTROS); do \
+	  echo "=== $$d"; \
+	  docker run --rm -v "$(CURDIR):/repo:ro" "$$d" bash /repo/test/uninstall-in-container.sh || { echo "FAILED on $$d"; exit 1; }; \
+	done; echo "test-uninstall-linux passed"

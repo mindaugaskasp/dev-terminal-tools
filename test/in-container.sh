@@ -3,13 +3,7 @@
 # install again (must do nothing), check for updates, upgrade, then uninstall
 # everything and check nothing is left.
 set -u
-cd /repo
-if command -v apt-get >/dev/null; then apt-get update -qq && apt-get install -y -qq curl ca-certificates git make >/dev/null
-elif command -v dnf >/dev/null; then dnf install -y -q git make >/dev/null
-elif command -v pacman >/dev/null; then sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf; fi
-export PATH="$HOME/.local/bin:$PATH"
-fail=0
-step() { printf '\n--- %s\n' "$*"; }
+. /repo/test/setup.sh
 
 step "install everything"
 ./install.sh --yes >/tmp/install.log 2>&1 || fail=1

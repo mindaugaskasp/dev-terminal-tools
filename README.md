@@ -36,6 +36,7 @@ A menu lists every tool, and every missing tool starts selected:
 | `make dry-run` | show what `make install-all` would run |
 | `make check` | syntax-check every script (and shellcheck, if installed) |
 | `make test-linux` | install, update and uninstall everything in Docker, on `DISTROS` |
+| `make test-uninstall-linux` | uninstall tool by tool in Docker and check nothing else goes |
 
 Options: `YES=1` answers yes to every question, `DRY=1` only prints commands,
 and `BREW=1` uses Homebrew on Linux. For example: `make install-all YES=1`,
@@ -106,7 +107,9 @@ LINKS="fd=fdfind"
 | --- | --- |
 | `install.sh` | installing, checking for updates and upgrading; nothing tool-specific |
 | `uninstall.sh` | removing tools; nothing tool-specific |
-| `lib/core.sh` | output, questions, package managers, downloads, safe links |
+| `lib/core.sh` | output, questions, downloads, safe links |
+| `lib/pm.sh` | the platform layer: distro, package manager, per-platform fields and hooks |
+| `lib/pm/*.sh` | one backend per package manager: apt, dnf, zypper, pacman, brew, cask |
 | `lib/tool.sh` | loading tool files and the default install steps |
 | `lib/table.sh` | the tool list and selection, shared by both scripts |
 | `lib/menu.sh` | the arrow-key menu |
@@ -116,14 +119,41 @@ LINKS="fd=fdfind"
 | `tools/*.sh` | one file per tool |
 | `bin/rex-review` | the review tab command |
 | `claude/skills/rex-review/SKILL.md` | the Claude Code skill |
-| `test/in-container.sh` | the Linux test `make test-linux` runs in each container |
+| `test/*.sh` | the Linux tests `make test-linux` and `make test-uninstall-linux` run in containers |
+
+## Platforms
+
+Everything that differs between systems goes through one layer,
+[`lib/pm.sh`](lib/pm.sh):
+
+- **Package managers** are backends in [`lib/pm/`](lib/pm), one file each:
+  apt, dnf, zypper, pacman and brew (plus cask for macOS apps). Each defines
+  the same few operations: detect, available, install, installed, remove, and
+  optionally refresh, version, latest, upgrade and keep.
+  [`lib/pm/_README.sh`](lib/pm/_README.sh) lists them. Installing, updating
+  and uninstalling only call these operations, so supporting another manager
+  (apk, xbps, nix...) means adding one file. `PM_ORDER` sets which managers
+  to look for, first found wins.
+- **Distros** are read from `/etc/os-release`: `DISTRO` is its `ID`
+  (ubuntu, fedora, opensuse-tumbleweed...) and `DISTRO_LIKE` its families
+  (`ID_LIKE`: debian, rhel, suse...).
+- **Tool fields and hooks** can be set per platform with a suffix. The most
+  specific wins: distro, then family, then package manager, then none.
+
+```bash
+PKG_apt="poppler-utils"   # Debian, Ubuntu...
+PKG_zypper="poppler-tools"
+PKG_suse="-"              # whole openSUSE family: use the release download
+tool_pre_install_apt() { ...add an APT repository... }
+```
 
 ## How tools are installed
 
 - **macOS:** Homebrew. If Homebrew is missing, the script offers to install it.
-- **Linux:** apt, dnf or pacman first. A tool the distribution doesn't package
-  comes from Homebrew if it's installed, otherwise from the project's official
-  release download into `BIN_DIR`.
+- **Linux:** the system's package manager first (apt, dnf, zypper or pacman).
+  A tool the distribution doesn't package comes from Homebrew if it's
+  installed, otherwise from the project's official release download into
+  `BIN_DIR`.
 - **Exceptions**, each in its tool file:
   - yazi: uses its official APT repository on apt.
   - rex: the `rex-app` cask on macOS (macOS 15 or later), with the app's CLI
@@ -139,7 +169,7 @@ same way they were installed:
 | Installed with | Checked with | Upgraded with |
 | --- | --- | --- |
 | Homebrew | `brew outdated` | `brew upgrade` |
-| apt, dnf | the package manager's upgrade list | upgrading that package |
+| apt, dnf, zypper | the package manager's upgrade list | upgrading that package |
 | pacman | `pacman -Qu` | not upgraded: Arch upgrades the whole system with `sudo pacman -Syu` |
 | a release download | `--version` against the latest GitHub release | downloading the new release |
 | the tool's own updater | `--version` against the latest version | `claude update`, `tuicr update` |

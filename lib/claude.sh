@@ -10,7 +10,7 @@ SKILL_MARK="Installed by dev-terminal-tools"
 have_claude() { have_bin claude || [ -x "$HOME/.local/bin/claude" ]; }
 
 # The skill is current when the installed copy matches the repository's.
-skill_current() { [ ! -f "$SKILL_SRC" ] || cmp -s "$SKILL_SRC" "$SKILL_DEST"; }
+skill_current() { [ ! -f "$SKILL_SRC" ] || same_file "$SKILL_SRC" "$SKILL_DEST"; }
 skill_ours() { [ -f "$SKILL_DEST" ] && grep -q "$SKILL_MARK" "$SKILL_DEST"; }
 
 # stop_hook_registered PATTERN: a Stop hook whose command contains PATTERN exists.
@@ -36,7 +36,7 @@ edit_settings() {
   local tmp="$TMP_ROOT/settings.json"
   jq "$@" "$CLAUDE_SETTINGS" > "$tmp" 2>/dev/null && jq -e . "$tmp" >/dev/null 2>&1 \
     || { warn "$CLAUDE_SETTINGS is not valid JSON, or the edit failed; left unchanged"; return 1; }
-  cmp -s "$tmp" "$CLAUDE_SETTINGS" && return 0
+  same_file "$tmp" "$CLAUDE_SETTINGS" && return 0
   cp "$CLAUDE_SETTINGS" "$CLAUDE_SETTINGS.bak-dev-terminal-tools"
   cat "$tmp" > "$CLAUDE_SETTINGS"
   say "  updated $CLAUDE_SETTINGS (previous version: $CLAUDE_SETTINGS.bak-dev-terminal-tools)"

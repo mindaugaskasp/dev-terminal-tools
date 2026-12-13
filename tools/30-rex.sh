@@ -25,7 +25,7 @@ tool_install() {
 
 # On macOS, an app not installed with Homebrew updates itself; Homebrew still
 # knows the latest version. On Linux the rex package updates like any other.
-app_unmanaged() { [ "$OS" = Darwin ] && ! grep "^rex-app " "$UPD_CACHE/cask" >/dev/null 2>&1; }
+app_unmanaged() { [ "$OS" = Darwin ] && ! cask_installed rex-app; }
 
 tool_check() {
   app_unmanaged || { generic_check; return; }

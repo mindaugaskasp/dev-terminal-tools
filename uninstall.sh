@@ -9,6 +9,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$ROOT/lib/core.sh"
+. "$ROOT/lib/pm.sh"
 . "$ROOT/lib/tool.sh"
 . "$ROOT/lib/table.sh"
 . "$ROOT/lib/update.sh"
@@ -64,13 +65,14 @@ main() {
   [ "$mode" = list ] && { print_list; exit 0; }
   for id in $names; do
     index_of "$id" >/dev/null || die "unknown tool: $id (see --list)"
+    is_present "$id" || say "  $id isn't installed"
   done
   keep_present
   if [ "${#IDS[@]}" -eq 0 ]; then say "Nothing to uninstall: none of the tools is installed."; exit 0; fi
 
   if [ -n "$names" ]; then
     for id in $names; do
-      if index_of "$id" >/dev/null; then select_tool "$id"; else say "  $id isn't installed"; fi
+      index_of "$id" >/dev/null && select_tool "$id"
     done
   elif [ "$mode" = all ]; then
     for id in "${IDS[@]}"; do select_tool "$id"; done
@@ -99,8 +101,8 @@ main() {
   say "To uninstall:$todo"
   confirm_removal "Uninstall these tools?" || { say "Nothing uninstalled."; exit 0; }
 
-  detect_pm
-  prepare_lists
+  pm_setup
+  pm_prepare
   for id in $todo; do
     # Removing an earlier tool can take this one with it.
     if [ "$DRY_RUN" != 1 ] && ! in_tool "$id" t_installed; then removed="$removed $id"; continue; fi

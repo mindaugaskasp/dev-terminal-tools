@@ -9,7 +9,7 @@ HINT="rex-review-agent-skill: run Claude Code inside a Rex terminal. When a turn
 
 HOOK_CMD="$BIN_DIR/rex-review hook"
 
-cmd_current() { cmp -s "$ROOT/bin/rex-review" "$BIN_DIR/rex-review"; }
+cmd_current() { same_file "$ROOT/bin/rex-review" "$BIN_DIR/rex-review"; }
 # The skill is wanted when Claude Code is installed and the skill folder isn't
 # someone else's.
 skill_ok() { ! have_claude || skill_current || { [ -f "$SKILL_DEST" ] && ! skill_ours; }; }
