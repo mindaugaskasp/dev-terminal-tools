@@ -22,7 +22,8 @@ menu_rows() { # usable list rows for this terminal
 }
 
 menu_draw() { # cursor offset rows
-  local cur="$1" off="$2" rows="$3" i mark status line n=0
+  local cur="$1" off="$2" rows="$3" i mark status line n=0 w=0
+  for i in "${!DESCS[@]}"; do [ "${#DESCS[i]}" -gt "$w" ] && w="${#DESCS[i]}"; done
   printf '%s[2K%sSelect tools to %s%s %s(%d of %d selected)%s\n' "$ESC" "$B" "$MENU_VERB" "$RST" "$DIM" \
     "$(count_selected)" "${#IDS[@]}" "$RST" >"$TTY"
   for ((i = off; i < off + rows; i++)); do
@@ -32,7 +33,7 @@ menu_draw() { # cursor offset rows
       "")        status="" ;;
       *)         status="$YEL${STATUSES[i]}$RST" ;;
     esac
-    line="$(printf '%s %-22s %s%s%s %s' "$mark" "${IDS[i]}" "$DIM" "${DESCS[i]}" "$RST" "$status")"
+    line="$(printf '%s %-22s %s%-*s%s  %s' "$mark" "${IDS[i]}" "$DIM" "$w" "${DESCS[i]}" "$RST" "$status")"
     if [ "$i" = "$cur" ]; then printf '%s[2K%s>%s %s\n' "$ESC" "$BLU$B" "$RST" "$line" >"$TTY"
     else printf '%s[2K  %s\n' "$ESC" "$line" >"$TTY"; fi
     n=$((n + 1))

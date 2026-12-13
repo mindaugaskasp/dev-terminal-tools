@@ -3,7 +3,7 @@
 # a Python app with uv (when present) or pipx, with the Postgres and MySQL
 # adapters (the MySQL one also connects to MariaDB). SQLite and DuckDB are
 # built in.
-DESC="SQL IDE for the terminal: browse tables, run queries (SQLite, DuckDB, Postgres, MySQL/MariaDB)"
+DESC="SQL IDE: SQLite, DuckDB, Postgres, MySQL/MariaDB"
 PKG="-"                  # no distribution packages...
 PKG_brew="harlequin"     # ...but Homebrew has it, on macOS and as a Linux fallback
 HINT="harlequin: 'harlequin -a sqlite file.db', 'harlequin -a postgres \"postgresql://user@host/db\"', or for MySQL/MariaDB 'harlequin -a mysql -h host -U user --database db'; 'harlequin --config' saves connections. Ctrl+Q quits, F1 shows the keys."

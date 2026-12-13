@@ -2,7 +2,7 @@
 # when it's in front. Rex's own key bindings only work while Rex is in front,
 # so a small helper (macos/rex-hotkey.swift) registers the key with macOS and
 # runs from a LaunchAgent. It needs no Accessibility permission.
-DESC="Global ctrl+\` hotkey (the ~ key): show or hide Rex from any app"
+DESC="Ctrl+\` (the ~ key) shows or hides Rex from any app"
 ONLY_ON="macos"
 REQUIRES="rex"
 HOTKEY="${REX_HOTKEY:-ctrl+grave}"   # ctrl and the ~/` key, no shift; several keys: space-separated

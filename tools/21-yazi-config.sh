@@ -1,7 +1,7 @@
 # yazi settings from config/yazi/: a layout with no parent-folder column and
 # a wide preview (yazi.toml), and T to maximize the preview (keymap.toml,
 # with the official toggle-pane plugin).
-DESC="yazi layout: no parent column, 70% preview; T maximizes the preview"
+DESC="yazi layout: wide preview, no parent column; T maximizes it"
 REQUIRES="yazi"
 HINT="yazi-config: settings are in ${YAZI_CONFIG_HOME:-~/.config/yazi}; in yazi, T maximizes or restores the preview."
 

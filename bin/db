@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# db: open a saved harlequin connection.
+#
+#   db            pick one with fzf (or from a numbered list)
+#   db NAME       open profile NAME
+#   db -l         list the profiles
+#
+# Profiles are the [profiles.NAME] tables in ~/.harlequin.toml (HARLEQUIN_CONFIG
+# for another file). Add them with dbeaver-to-harlequin, harlequin --config,
+# or by hand. In Rex, Cmd+Shift+O opens the same list.
+set -euo pipefail
+CONFIG="${HARLEQUIN_CONFIG:-$HOME/.harlequin.toml}"
+
+# NAME<TAB>adapter host/database, one line per profile.
+profiles() {
+  [ -f "$CONFIG" ] || return 0
+  awk '
+    function flush() { if (name != "") printf "%s\t%s %s\n", name, (adapter ? adapter : "duckdb"), where }
+    /^[[:space:]]*\[[[:space:]]*profiles\./ {
+      flush(); name = $0; sub(/^[[:space:]]*\[[[:space:]]*profiles\.["]?/, "", name); sub(/["]?[[:space:]]*\].*$/, "", name)
+      adapter = ""; where = ""; next }
+    /^[[:space:]]*\[/ { flush(); name = ""; next }
+    name != "" && /^[[:space:]]*(adapter|host|database|dbname|conn_str)[[:space:]]*=/ {
+      v = $0; sub(/^[^=]*=[[:space:]]*/, "", v); gsub(/[]["]/, "", v)
+      if ($0 ~ /^[[:space:]]*adapter/) adapter = v; else where = (where ? where "/" : "") v }
+    END { flush() }' "$CONFIG" |
+    # Never show a password from a connection string; shorten home and long values.
+    sed -E -e 's#(://[^:/@[:space:]]+):[^@[:space:]]*@#\1@#' -e "s#$HOME#~#g" |
+    awk -F'\t' '{ d = $2; if (length(d) > 42) d = substr(d, 1, 39) "..."; print $1 "\t" d }'
+}
+
+case "${1:-}" in
+  -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -l|--list)
+    [ -f "$CONFIG" ] || { echo "No connections yet: $CONFIG doesn't exist. Run harlequin --config or dbeaver-to-harlequin."; exit 0; }
+    profiles | awk -F'\t' '{ printf "  %-28s %s\n", $1, $2 }'; exit 0 ;;
+  "") ;;
+  *) exec harlequin --config-path "$CONFIG" -P "$1" ;;
+esac
+
+list="$(profiles)"
+[ -n "$list" ] || { echo "No saved connections in $CONFIG. Run harlequin --config or dbeaver-to-harlequin." >&2; exit 1; }
+if command -v fzf >/dev/null 2>&1; then
+  name="$(printf '%s\n' "$list" | fzf --delimiter='\t' --with-nth=1,2 --prompt='database> ' --height=40% --reverse | cut -f1)" || exit 0
+else
+  printf '%s\n' "$list" | awk -F'\t' '{ printf "%3d) %-28s %s\n", NR, $1, $2 }'
+  printf 'Open which? '; read -r n
+  name="$(printf '%s\n' "$list" | sed -n "${n}p" | cut -f1)"
+fi
+[ -n "$name" ] && exec harlequin --config-path "$CONFIG" -P "$name"

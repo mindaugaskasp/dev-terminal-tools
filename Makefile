@@ -21,7 +21,7 @@ DISTROS ?= ubuntu:24.04 fedora:41 opensuse/tumbleweed
 # For help, install, update, check-outdated and uninstall, the words after the target are
 # tool names, not targets: turn them into arguments for the scripts
 # and give make an empty rule for each so it doesn't try to build them.
-ARG_TARGETS := help install update check-outdated uninstall
+ARG_TARGETS := help install update check-outdated uninstall keys db
 ifneq ($(filter $(firstword $(MAKECMDGOALS)),$(ARG_TARGETS)),)
   TOOL_ARGS := $(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
   $(eval $(TOOL_ARGS):;@:)
@@ -32,7 +32,7 @@ space := $(empty) $(empty)
 ONLY := $(if $(TOOL_ARGS),--only $(subst $(space),$(comma),$(strip $(TOOL_ARGS))))
 
 .DEFAULT_GOAL := help
-.PHONY: help install install-all check-outdated update uninstall uninstall-all list dry-run check test-linux test-uninstall-linux
+.PHONY: help keys db install install-all check-outdated update uninstall uninstall-all list dry-run check test-linux test-uninstall-linux
 
 ##@ Help
 
@@ -85,10 +85,25 @@ uninstall-all: ## Remove every installed tool
 uninstall-%: ## Remove one tool, e.g. make uninstall-rex-review-agent-skill
 	./uninstall.sh $(UFLAGS) $*
 
+##@ Shortcuts
+
+# Guarded so `make keys db` (db as keys' argument) doesn't redefine db.
+ifeq ($(filter keys,$(TOOL_ARGS)),)
+keys: ## Print every shortcut and command set up here; or: make keys rex|yazi|review|db
+	@bin/keys $(TOOL_ARGS)
+endif
+
+ifeq ($(filter db,$(TOOL_ARGS)),)
+db: ## Open a saved harlequin connection (pick one); or: make db <name>, make db list
+	@bin/db $(if $(filter list,$(TOOL_ARGS)),-l,$(TOOL_ARGS))
+endif
+
 ##@ Info
 
+ifeq ($(filter list,$(TOOL_ARGS)),)   # `make db list` lists connections instead
 list: ## List tools and whether they're installed
 	@./install.sh --list
+endif
 
 dry-run: ## Show what 'make install-all' would run
 	./install.sh --all --dry-run

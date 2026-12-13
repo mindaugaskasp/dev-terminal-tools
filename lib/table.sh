@@ -49,14 +49,16 @@ add_requirements() {
 }
 
 print_list() {
-  local i status
+  local i status w=0
+  # Size the description column to the longest one, so statuses line up.
+  for i in "${!DESCS[@]}"; do [ "${#DESCS[i]}" -gt "$w" ] && w="${#DESCS[i]}"; done
   for i in "${!IDS[@]}"; do
     case "${STATUSES[i]}" in
       installed) status="${GRN}installed$RST" ;;
       "")        status="" ;;
       *)         status="$YEL${STATUSES[i]}$RST" ;;
     esac
-    printf '  %-22s %-58s %s\n' "${IDS[i]}" "${DESCS[i]}" "$status"
+    printf '  %-22s %-*s  %s\n' "${IDS[i]}" "$w" "${DESCS[i]}" "$status"
   done
 }
 

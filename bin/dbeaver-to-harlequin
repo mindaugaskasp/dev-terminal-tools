@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""Copy DBeaver's saved connections into harlequin profiles.
+
+  dbeaver-to-harlequin [-n] [--passwords] [--workspace DIR] [--config FILE]
+
+Reads every DBeaver project's data-sources*.json and adds one
+[profiles.NAME] table per MySQL, MariaDB, PostgreSQL, SQLite or DuckDB
+connection to ~/.harlequin.toml. It's safe to run again: a profile that's
+already there is left as it is, and the file is backed up before each change.
+
+  -n, --dry-run    print what would be added; change nothing
+  --passwords      also copy saved passwords (decrypted from DBeaver's
+                   credentials-config.json) into the file, readable only by
+                   you. Without it, each profile gets a commented-out
+                   password line that reads it from an environment variable.
+  --workspace DIR  DBeaver's workspace (default: where DBeaver keeps it)
+  --config FILE    the harlequin config to write (default: ~/.harlequin.toml)
+
+Open the profiles with: harlequin -P NAME, db NAME, or Cmd+Shift+O in Rex.
+"""
+
+import argparse
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from urllib.parse import urlparse
+
+# DBeaver encrypts credentials-config.json with this fixed AES key (it's in
+# DBeaver's source); the first 16 bytes of the file are the IV.
+DBEAVER_KEY = "babb4a9f774ab853c96c2d653dfe544a"
+
+HOME = os.path.expanduser("~")
+WORKSPACES = [
+    os.path.join(HOME, "Library/DBeaverData/workspace6"),
+    os.path.join(os.environ.get("XDG_DATA_HOME", os.path.join(HOME, ".local/share")), "DBeaverData/workspace6"),
+    os.path.join(HOME, ".var/app/io.dbeaver.DBeaverCommunity/data/DBeaverData/workspace6"),
+    os.path.join(HOME, "snap/dbeaver-ce/current/.local/share/DBeaverData/workspace6"),
+]
+
+
+def say(msg=""):
+    print(msg, flush=True)
+
+
+def adapter_for(conn):
+    kind = (conn.get("provider", "") + " " + conn.get("driver", "")).lower()
+    for word, adapter in (("mariadb", "mysql"), ("mysql", "mysql"), ("postgres", "postgres"),
+                          ("sqlite", "sqlite"), ("duckdb", "duckdb")):
+        if word in kind:
+            return adapter
+    return None
+
+
+def credentials(dbeaver_dir):
+    """{connection id: {"user": ..., "password": ...}}, or {} if unreadable."""
+    path = os.path.join(dbeaver_dir, "credentials-config.json")
+    if not os.path.isfile(path):
+        return {}
+    with open(path, "rb") as f:
+        data = f.read()
+    if len(data) <= 16:
+        return {}
+    try:
+        out = subprocess.run(
+            ["openssl", "enc", "-d", "-aes-128-cbc", "-K", DBEAVER_KEY, "-iv", data[:16].hex()],
+            input=data[16:], capture_output=True, check=True).stdout
+        creds = json.loads(out.decode("utf-8"))
+    except (OSError, subprocess.CalledProcessError, ValueError):
+        say(f"  note: couldn't read {path}; user names and passwords are left out")
+        return {}
+    return {cid: v.get("#connection", {}) for cid, v in creds.items() if isinstance(v, dict)}
+
+
+def slug(name, taken):
+    base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "connection"
+    candidate, n = base, 2
+    while candidate in taken:
+        candidate, n = f"{base}-{n}", n + 1
+    return candidate
+
+
+def from_url(url):
+    """host, port, database from a jdbc:mysql://host:port/db style URL."""
+    u = urlparse(url[5:] if url.startswith("jdbc:") else url)
+    return u.hostname, (str(u.port) if u.port else None), (u.path.lstrip("/") or None)
+
+
+def toml_str(v):
+    return json.dumps(v, ensure_ascii=False)
+
+
+def profile_for(cid, conn, adapter, cred, with_passwords):
+    """(fields, notes) for one connection."""
+    cfg = conn.get("configuration", {})
+    fields, notes = [("adapter", adapter)], []
+    if adapter in ("sqlite", "duckdb"):
+        path = cfg.get("database") or re.sub(r"^jdbc:(sqlite|duckdb):", "", cfg.get("url", ""))
+        if not path:
+            return None, ["no database file"]
+        fields.append(("conn_str", [os.path.expanduser(path)]))
+        return fields, notes
+
+    host, port, database = cfg.get("host"), cfg.get("port"), cfg.get("database")
+    if not host and cfg.get("url"):
+        host, port, database = from_url(cfg["url"])
+    if host:
+        fields.append(("host", host))
+    if port:
+        fields.append(("port", str(port)))
+    if database:
+        fields.append(("dbname" if adapter == "postgres" else "database", database))
+    user = cred.get("user") or cfg.get("user")
+    if user:
+        fields.append(("user", user))
+    password = cred.get("password") or cfg.get("password")
+    if password and with_passwords:
+        fields.append(("password", password))
+    elif password or conn.get("save-password"):
+        notes.append("password")
+
+    handlers = cfg.get("handlers") if isinstance(cfg.get("handlers"), dict) else {}
+    for hid, handler in handlers.items():
+        if handler.get("enabled") and "ssh" in (hid + str(handler.get("id", ""))).lower():
+            props = handler.get("properties", {})
+            notes.append(f"ssh:{props.get('host', '?')}")
+    return fields, notes
+
+
+def render(name, title, fields, notes):
+    lines = [f"# From DBeaver: {title}", f"[profiles.{name}]"]
+    for k, v in fields:
+        lines.append(f"{k} = {toml_str(v)}")
+    for note in notes:
+        if note == "password":
+            var = "DB_PASSWORD_" + re.sub(r"[^A-Z0-9]", "_", name.upper())
+            lines.append(f'# password = "${{{var}}}"   # export {var}=... in your shell profile')
+        elif note.startswith("ssh:"):
+            lines.append(f"# DBeaver reached this through an SSH tunnel via {note[4:]}; harlequin")
+            lines.append("# doesn't make tunnels: open one (ssh -L) and point host/port at it.")
+    return "\n".join(lines) + "\n"
+
+
+def existing_profiles(path):
+    if not os.path.isfile(path):
+        return set()
+    with open(path, encoding="utf-8") as f:
+        return set(re.findall(r'^\s*\[\s*profiles\.\"?([\w.-]+?)\"?\s*\]', f.read(), re.M))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("-n", "--dry-run", action="store_true")
+    ap.add_argument("--passwords", action="store_true")
+    ap.add_argument("--workspace")
+    ap.add_argument("--config", default=os.path.join(HOME, ".harlequin.toml"))
+    args = ap.parse_args()
+
+    workspaces = [args.workspace] if args.workspace else [w for w in WORKSPACES if os.path.isdir(w)]
+    files = sorted(f for w in workspaces for f in glob.glob(os.path.join(w, "*", ".dbeaver", "data-sources*.json")))
+    if not files:
+        say("No DBeaver connections found" + (f" in {args.workspace}" if args.workspace else
+            " (looked in " + ", ".join(w.replace(HOME, "~") for w in WORKSPACES) + ")") + ".")
+        return 1
+
+    existing = existing_profiles(args.config)
+    taken = set(existing)
+    blocks, skipped, kept = [], [], []
+    for path in files:
+        with open(path, encoding="utf-8") as f:
+            conns = json.load(f).get("connections", {})
+        creds = credentials(os.path.dirname(path))
+        for cid, conn in conns.items():
+            title = conn.get("name", cid)
+            adapter = adapter_for(conn)
+            if adapter is None:
+                skipped.append(f"{title} ({conn.get('provider', '?')}: no harlequin adapter)")
+                continue
+            if slug(title, set()) in existing:   # added by an earlier run, or yours
+                kept.append(slug(title, set()))
+                continue
+            name = slug(title, taken)
+            fields, notes = profile_for(cid, conn, adapter, creds.get(cid, {}), args.passwords)
+            if fields is None:
+                skipped.append(f"{title} ({notes[0]})")
+                continue
+            taken.add(name)
+            blocks.append((name, adapter, render(name, title, fields, notes)))
+
+    for name, adapter, _ in blocks:
+        say(f"  + {name:<28} {adapter}")
+    for name in kept:
+        say(f"  = {name:<28} already in {args.config.replace(HOME, '~')}; left as it is")
+    for s in skipped:
+        say(f"  - skipped {s}")
+    if not blocks:
+        say("Nothing to add.")
+        return 0
+    if args.dry_run:
+        say(f"Dry run: would add {len(blocks)} profile(s) to {args.config.replace(HOME, '~')}.")
+        return 0
+
+    if os.path.exists(args.config):
+        backup = f"{args.config}.bak-{time.strftime('%Y%m%d%H%M%S')}"
+        shutil.copy2(args.config, backup)
+        say(f"Backed up {args.config.replace(HOME, '~')} to {backup.replace(HOME, '~')}")
+    new = not os.path.exists(args.config)
+    with open(args.config, "a", encoding="utf-8") as f:
+        if new:
+            f.write("# harlequin connections. Open one with: harlequin -P NAME (or db NAME).\n")
+        for _, _, text in blocks:
+            f.write("\n" + text)
+    if args.passwords or new:
+        os.chmod(args.config, 0o600)
+    say(f"Added {len(blocks)} profile(s) to {args.config.replace(HOME, '~')}.")
+    if any("# password = " in t for _, _, t in blocks):
+        say("Passwords weren't copied: set the DB_PASSWORD_* variables named in the file, or rerun with --passwords.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

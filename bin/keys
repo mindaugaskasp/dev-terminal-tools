@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# keys: the keys and commands dev-terminal-tools set up, read from your
+# config files each time, so a changed key shows up here at once.
+#
+#   keys             print them all
+#   keys TOPIC       only one: rex, yazi, review, db, commands
+set -uo pipefail
+
+if [ -t 1 ]; then B=$'\033[1m'; D=$'\033[2m'; C=$'\033[36m'; R=$'\033[0m'; else B= D= C= R=; fi
+ONLY="${1:-}"
+case "$ONLY" in -h|--help) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+want() { [ -z "$ONLY" ] || [ "$ONLY" = "$1" ]; }
+have() { command -v "$1" >/dev/null 2>&1; }
+section() { printf '\n%s%s%s %s%s%s\n' "$B" "$1" "$R" "$D" "${2:-}" "$R"; }
+row() { printf '  %s%-22s%s %s\n' "$C" "$1" "$R" "$2"; }
+
+# shift+cmd+o -> Cmd+Shift+O, ctrl+grave -> Ctrl+`
+pretty() {
+  local k="$1" out="" mod key
+  for mod in ctrl alt cmd shift; do
+    case "+$k+" in *"+$mod+"*)
+      case "$mod" in ctrl) out="${out}Ctrl+" ;; alt) out="${out}Opt+" ;; shift) out="${out}Shift+" ;; cmd) out="${out}Cmd+" ;; esac ;;
+    esac
+  done
+  key="${k##*+}"
+  case "$key" in grave) key='`' ;; space) key=Space ;; enter|return) key=Return ;; escape) key=Esc ;; ?) key="$(printf '%s' "$key" | tr '[:lower:]' '[:upper:]')" ;; esac
+  printf '%s%s' "$out" "$key"
+}
+
+rex_section() {
+  have rex || return 0
+  section "Rex" "(the terminal)"
+  local plist="$HOME/Library/LaunchAgents/com.dev-terminal-tools.rex-hotkey.plist" k
+  if [ -f "$plist" ]; then
+    # ProgramArguments: the helper, then its keys.
+    for k in $(plutil -extract ProgramArguments json -o - "$plist" 2>/dev/null | tr -d '[]"' | tr ',' '\n' | sed 1d); do
+      row "$(pretty "$k")" "show or hide Rex from any app"
+    done
+  fi
+  # Your own bindings (init.lua), with the action's title when Rex knows it.
+  if have jq; then
+    local titles
+    titles="$(rex actions --json 2>/dev/null | jq -r '.actions[]? | [.name, (.title // .description // .name)] | @tsv' 2>/dev/null)"
+    rex keymap --json 2>/dev/null | jq -r '.bindings[]? | [(.keys | join(" ")), .action] | @tsv' 2>/dev/null |
+      while IFS=$'\t' read -r keys action; do
+        local title; title="$(printf '%s\n' "$titles" | awk -F'\t' -v a="$action" '$1 == a { print $2; exit }')"
+        row "$(pretty "$keys")" "${title:-$action}"
+      done
+  fi
+  [ "$(uname -s)" = Darwin ] || return 0
+  row "Cmd+Shift+P" "command palette: every action, searchable"
+  row "Cmd+T / Cmd+W" "new tab / close"
+  row "Cmd+D / Cmd+Shift+D" "split pane right / down"
+  row "Cmd+Shift+Return" "zoom the pane"
+  row "Cmd+K" "change session"
+}
+
+yazi_section() {
+  have yazi || return 0
+  section "yazi" "(file manager)"
+  local km="${YAZI_CONFIG_HOME:-$HOME/.config/yazi}/keymap.toml"
+  if [ -f "$km" ]; then
+    awk '
+      /^[[:space:]]*on[[:space:]]*=/ { on = $0; sub(/^[^=]*=[[:space:]]*/, "", on); gsub(/[]["]/, "", on); gsub(/,[[:space:]]*/, " ", on) }
+      /^[[:space:]]*desc[[:space:]]*=/ { d = $0; sub(/^[^=]*=[[:space:]]*/, "", d); gsub(/"/, "", d); if (on != "") print on "\t" d; on = "" }' "$km" |
+      while IFS=$'\t' read -r on desc; do row "$on" "$desc"; done
+  fi
+  row "~ or F1" "all yazi keys"
+  row "q" "quit"
+}
+
+review_section() {
+  have tuicr || return 0
+  section "Review tab" "(tuicr, opened by rex-review)"
+  have rex-review && row "e" "open the file in ${REX_REVIEW_EDITOR:-$(have yazi && echo yazi || echo "\$EDITOR")}"
+  row "?" "all tuicr keys"
+  row "tuicr -r A..B" "review a commit range, e.g. origin/main..origin/feature"
+  row "tuicr mr URL" "review a GitLab merge request (pr URL for GitHub)"
+}
+
+db_section() {
+  have harlequin || return 0
+  section "Databases" "(harlequin)"
+  [ "$(uname -s)" = Darwin ] && grep -qs 'dev-terminal-tools.harlequin' "${XDG_CONFIG_HOME:-$HOME/.config}/rex/init.lua" &&
+    row "$(rex keymap --json 2>/dev/null | jq -r '.bindings[]? | select(.action == "open_database") | .keys[0]' 2>/dev/null | head -n 1 | { read -r k; pretty "${k:-shift+cmd+o}"; })" "in Rex: pick a saved connection"
+  have db && row "db [NAME]" "open a saved connection (no NAME: pick one)"
+  row "Ctrl+Return" "run the query (Ctrl+J also works)"
+  row "F1 / Ctrl+P" "all keys / command palette"
+  row "Ctrl+Q" "quit"
+  if have db; then
+    local list; list="$(db -l 2>/dev/null)"
+    case "$list" in "No connections"*|"") row "(no connections)" "harlequin --config, or dbeaver-to-harlequin" ;;
+      *) printf '  %ssaved connections:%s\n' "$D" "$R"
+         printf '%s\n' "$list" | sed 's/^  /    /' ;; esac
+  fi
+}
+
+commands_section() {
+  section "Commands"
+  have rex-review && row "rex-review" "open the review tab for this repo"
+  have dbeaver-to-harlequin && row "dbeaver-to-harlequin" "copy DBeaver connections into harlequin (-n: preview)"
+  row "keys [TOPIC]" "this list (rex, yazi, review, db, commands)"
+}
+
+want rex && rex_section
+want yazi && yazi_section
+want review && review_section
+want db && db_section
+want commands && commands_section
+echo
