@@ -16,14 +16,25 @@ DOMAIN="gui/$(id -u)"
 
 # The keys the agent runs with: its ProgramArguments after the binary.
 keys=()
-while IFS= read -r k; do [ -n "$k" ] && keys+=("$k"); done < <(
+# (|| [ -n "$k" ]: plutil's output has no final newline.)
+while IFS= read -r k || [ -n "$k" ]; do [ -n "$k" ] && keys+=("$k"); done < <(
   plutil -extract ProgramArguments json -o - "$PLIST" | tr -d '[]"' | tr ',' '\n' | sed 1d)
-case " ${keys[*]} " in *" ctrl+shift+grave "*) ;; *) keys+=(ctrl+shift+grave) ;; esac
+case " ${keys[*]:-} " in *" ctrl+shift+grave "*) ;; *) keys+=(ctrl+shift+grave) ;; esac
 
 launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null
-restart() { launchctl bootstrap "$DOMAIN" "$PLIST" && printf '\nHotkey agent restarted.\n'; }
-trap restart EXIT
+child=""
+# However this ends (Ctrl+C, kill, an error): stop the listener, so it never
+# holds the key alongside the agent, then start the agent again.
+cleanup() {
+  trap - EXIT INT TERM
+  [ -n "$child" ] && kill "$child" 2>/dev/null && wait "$child" 2>/dev/null
+  launchctl bootstrap "$DOMAIN" "$PLIST" && printf '\nHotkey agent restarted.\n'
+  exit 0
+}
+trap cleanup EXIT INT TERM
 
 echo "Listening for: ${keys[*]}"
 echo "Press them in any app; each press is logged below. Ctrl+C here to stop."
-REX_HOTKEY_DEBUG=1 "$BIN" "${keys[@]}"
+REX_HOTKEY_DEBUG=1 "$BIN" "${keys[@]}" &
+child=$!
+wait "$child"
