@@ -63,6 +63,17 @@ else
 	@for t in $(TOOL_ARGS); do ./install.sh --info $$t || exit 1; echo; done
 endif
 
+# Guarded so `make keys db` (db as keys' argument) doesn't redefine db.
+ifeq ($(filter keys,$(TOOL_ARGS)),)
+keys: ## Print every shortcut and command set up here; or: make keys rex|yazi|review|db
+	@bin/keys $(TOOL_ARGS)
+endif
+
+ifeq ($(filter list,$(TOOL_ARGS)),)   # `make db list` lists connections instead
+list: ## List tools and whether they're installed
+	@./install.sh --list
+endif
+
 ##@ Install
 
 install: ## Choose tools from a menu; or: make install <tool>...
@@ -70,6 +81,9 @@ install: ## Choose tools from a menu; or: make install <tool>...
 
 install-all: ## Install every missing tool
 	./install.sh --all $(FLAGS)
+
+dry-run: ## Show what 'make install-all' would run
+	./install.sh --all --dry-run
 
 ##@ Update
 
@@ -90,13 +104,7 @@ uninstall-all: ## Remove every installed tool
 uninstall-%: ## Remove one tool, e.g. make uninstall-rex-review-agent-skill
 	./uninstall.sh $(UFLAGS) $*
 
-##@ Shortcuts
-
-# Guarded so `make keys db` (db as keys' argument) doesn't redefine db.
-ifeq ($(filter keys,$(TOOL_ARGS)),)
-keys: ## Print every shortcut and command set up here; or: make keys rex|yazi|review|db
-	@bin/keys $(TOOL_ARGS)
-endif
+##@ Databases
 
 ifeq ($(filter db,$(TOOL_ARGS)),)
 db: ## Open a saved harlequin connection (pick one); or: make db <name>, make db list
@@ -119,16 +127,6 @@ rex-toggle: ## Show or hide Rex once, like the Ctrl+` hotkey (macOS)
 
 rex-hotkey-debug: ## Log each hotkey press, to find which key works; Ctrl+C stops (macOS)
 	@macos/rex-hotkey-debug
-
-##@ Info
-
-ifeq ($(filter list,$(TOOL_ARGS)),)   # `make db list` lists connections instead
-list: ## List tools and whether they're installed
-	@./install.sh --list
-endif
-
-dry-run: ## Show what 'make install-all' would run
-	./install.sh --all --dry-run
 
 ##@ Development
 
