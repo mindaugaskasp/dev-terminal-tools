@@ -1,12 +1,12 @@
-# A global hotkey for Rex on macOS: ctrl+~ shows Rex from any app, or hides it
+# A global hotkey for Rex on macOS: ctrl+` (the ~ key) shows Rex from any app, or hides it
 # when it's in front. Rex's own key bindings only work while Rex is in front,
 # so a small helper (macos/rex-hotkey.swift) registers the key with macOS and
 # runs from a LaunchAgent. It needs no Accessibility permission.
-DESC="Global ctrl+~ hotkey: show or hide Rex from any app"
+DESC="Global ctrl+\` hotkey (the ~ key): show or hide Rex from any app"
 ONLY_ON="macos"
 REQUIRES="rex"
-HOTKEY="${REX_HOTKEY:-ctrl+shift+grave}"   # ctrl+~ (~ is shift+`)
-HINT="rex-hotkey: press ctrl+~ anywhere to show or hide Rex. Another key: REX_HOTKEY=ctrl+grave make install rex-hotkey."
+HOTKEY="${REX_HOTKEY:-ctrl+grave}"   # ctrl and the ~/` key, no shift; several keys: space-separated
+HINT="rex-hotkey: press ctrl+\` (the ~ key) anywhere to show or hide Rex. Another key: REX_HOTKEY=ctrl+shift+space make install rex-hotkey."
 
 HK_SRC="$ROOT/macos/rex-hotkey.swift"
 HK_BIN="$BIN_DIR/rex-hotkey"
@@ -27,7 +27,7 @@ plist_text() {
 <dict>
   <key>Label</key><string>$HK_LABEL</string>
   <key>ProgramArguments</key>
-  <array><string>$HK_BIN</string><string>$HOTKEY</string></array>
+  <array><string>$HK_BIN</string>$(for k in $HOTKEY; do printf '<string>%s</string>' "$k"; done)</array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><dict><key>Crashed</key><true/></dict>
   <key>StandardErrorPath</key><string>$HK_LOG</string>

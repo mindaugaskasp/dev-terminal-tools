@@ -1,7 +1,10 @@
 // rex-hotkey: a global hotkey that shows Rex from any app, or hides it when
 // it's in front (and starts it when it isn't running).
 //
-//   rex-hotkey [KEYS]     KEYS like ctrl+shift+grave (the default: ctrl+~)
+//   rex-hotkey [KEYS...]  each KEYS like ctrl+grave (the default: ctrl and the ~ key)
+//   rex-hotkey --toggle   show or hide Rex once, and exit
+//
+// REX_HOTKEY_DEBUG=1 logs each press to stderr.
 //
 // It registers the key with Carbon's RegisterEventHotKey, which needs no
 // Accessibility permission. Installed by dev-terminal-tools (rex-hotkey),
@@ -11,7 +14,7 @@ import AppKit
 import Carbon.HIToolbox
 
 let bundleID = ProcessInfo.processInfo.environment["REX_HOTKEY_APP"] ?? "com.superlogical.rex"
-let spec = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "ctrl+shift+grave"
+let arguments = Array(CommandLine.arguments.dropFirst())
 
 let modifierNames: [String: Int] = [
   "ctrl": controlKey, "control": controlKey, "shift": shiftKey,
@@ -35,31 +38,61 @@ func fail(_ message: String) -> Never {
   exit(1)
 }
 
-var modifiers = 0
-var keyCode = -1
-for part in spec.lowercased().split(separator: "+").map(String.init) {
-  if let m = modifierNames[part] { modifiers |= m }
-  else if let k = keyNames[part] { keyCode = k }
-  else { fail("unknown key \"\(part)\" in \(spec)") }
+func parse(_ spec: String) -> (key: Int, modifiers: Int) {
+  var modifiers = 0
+  var key = -1
+  for part in spec.lowercased().split(separator: "+").map(String.init) {
+    if let m = modifierNames[part] { modifiers |= m }
+    else if let k = keyNames[part] { key = k }
+    else { fail("unknown key \"\(part)\" in \(spec)") }
+  }
+  if key < 0 { fail("no key in \(spec)") }
+  return (key, modifiers)
 }
-if keyCode < 0 { fail("no key in \(spec)") }
+
+let verbose = ProcessInfo.processInfo.environment["REX_HOTKEY_DEBUG"] != nil
+func log(_ message: String) {
+  if verbose { FileHandle.standardError.write("rex-hotkey: \(message)\n".data(using: .utf8)!) }
+}
 
 func toggle() {
   let workspace = NSWorkspace.shared
-  if let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first {
-    if app.isActive { app.hide() } else { app.unhide(); app.activate() }
-  } else if let url = workspace.urlForApplication(withBundleIdentifier: bundleID) {
-    workspace.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+  let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first
+  log("pressed; running=\(app != nil) active=\(app?.isActive ?? false)")
+  if let app = app, app.isActive { app.hide(); return }
+  // A background helper can't activate another app directly on recent macOS;
+  // opening it through Launch Services brings it to the front (or starts it).
+  guard let url = workspace.urlForApplication(withBundleIdentifier: bundleID) else { log("app not found"); return }
+  let configuration = NSWorkspace.OpenConfiguration()
+  configuration.activates = true
+  workspace.openApplication(at: url, configuration: configuration) { _, error in
+    if let error = error { log("open failed: \(error)") }
   }
 }
 
-var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in toggle(); return noErr }, 1, &eventType, nil, nil)
+if arguments.first == "--toggle" { toggle(); RunLoop.main.run(until: Date().addingTimeInterval(1)); exit(0) }
 
-var hotKey: EventHotKeyRef?
-let hotKeyID = EventHotKeyID(signature: OSType(0x5245_5848), id: 1)  // "REXH"
-let status = RegisterEventHotKey(UInt32(keyCode), UInt32(modifiers), hotKeyID, GetApplicationEventTarget(), 0, &hotKey)
-if status != noErr { fail("couldn't register \(spec) (error \(status)); another app may be using it") }
+let specs = arguments.isEmpty ? ["ctrl+grave"] : arguments
+var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+  var id = EventHotKeyID()
+  GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                    nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
+  log("key \(id.id <= specs.count ? specs[Int(id.id) - 1] : "?")")
+  toggle()
+  return noErr
+}, 1, &eventType, nil, nil)
+
+var hotKeys: [EventHotKeyRef?] = []
+for (index, spec) in specs.enumerated() {
+  let (key, modifiers) = parse(spec)
+  var ref: EventHotKeyRef?
+  let hotKeyID = EventHotKeyID(signature: OSType(0x5245_5848), id: UInt32(index + 1))  // "REXH"
+  let status = RegisterEventHotKey(UInt32(key), UInt32(modifiers), hotKeyID, GetApplicationEventTarget(), 0, &ref)
+  if status != noErr { fail("couldn't register \(spec) (error \(status)); another app may be using it") }
+  hotKeys.append(ref)
+  log("listening for \(spec)")
+}
 
 let application = NSApplication.shared
 application.setActivationPolicy(.prohibited)  // no Dock icon, no menu bar

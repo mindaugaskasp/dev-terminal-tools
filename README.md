@@ -56,7 +56,7 @@ running the scripts directly.
 | yazi | Terminal file manager with file previews |
 | yazi-config | yazi layout: no parent-folder column, file list 30%, preview 70%; `T` maximizes the preview (see below) |
 | rex | Rex terminal: the macOS app, or the Linux server and CLI |
-| rex-hotkey | macOS only: Ctrl+~ shows Rex from any app, or hides it (see below) |
+| rex-hotkey | macOS only: Ctrl+\` (the ~ key) shows Rex from any app, or hides it (see below) |
 | rex-review-agent-skill | Rex review tab for Claude Code: the `rex-review` command, a Stop hook and the global skill (see below) |
 | tuicr | Code review TUI that turns your comments into agent prompts |
 | git-spice | Stacked Git branches and PRs |
@@ -239,8 +239,9 @@ your own `keymap.toml`, the plugin isn't added either.
 ## Rex hotkey (macOS)
 
 Rex's own key bindings (`rex.bind` in `init.lua`) only work while Rex is in
-front. `rex-hotkey` adds a global one: **Ctrl+~** shows Rex from any app, or
-hides it when it's in front, and starts it when it isn't running.
+front. `rex-hotkey` adds a global one: **Ctrl+\`** (Control and the ~ key,
+without Shift) shows Rex from any app, or hides it when it's in front, and
+starts it when it isn't running.
 
 It builds [`macos/rex-hotkey.swift`](macos/rex-hotkey.swift), a small helper
 that registers the key with macOS (no Accessibility permission needed), into
@@ -248,8 +249,10 @@ that registers the key with macOS (no Accessibility permission needed), into
 `~/Library/LaunchAgents/com.dev-terminal-tools.rex-hotkey.plist`, so it starts
 at login. Building needs the Swift compiler (`xcode-select --install`).
 
-For another key: `REX_HOTKEY=ctrl+grave make install rex-hotkey` (modifiers
-`ctrl`, `shift`, `alt`, `cmd`; keys `grave`, `space`, `a`-`z`, `f1`-`f12`...).
+For another key: `REX_HOTKEY=ctrl+shift+space make install rex-hotkey`
+(modifiers `ctrl`, `shift`, `alt`, `cmd`; keys `grave`, `space`, `a`-`z`,
+`f1`-`f12`...; several keys separated by spaces). `REX_HOTKEY_DEBUG=1
+rex-hotkey` logs each press, and `rex-hotkey --toggle` shows or hides Rex once.
 If another app already owns the key, the helper exits and says so in
 `~/Library/Logs/rex-hotkey.log`.
 
