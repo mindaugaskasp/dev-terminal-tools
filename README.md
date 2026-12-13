@@ -57,6 +57,7 @@ running the scripts directly.
 | yazi-config | yazi layout: no parent-folder column, file list 30%, preview 70%; `T` maximizes the preview (see below) |
 | rex | Rex terminal: the macOS app, or the Linux server and CLI |
 | rex-hotkey | macOS only: Ctrl+\` (the ~ key) shows Rex from any app, or hides it (see below) |
+| harlequin | SQL IDE for the terminal: table tree, query editor, results grid; SQLite, DuckDB, Postgres, MySQL and MariaDB (see below) |
 | rex-review-agent-skill | Rex review tab for Claude Code: the `rex-review` command, a Stop hook and the global skill (see below) |
 | tuicr | Code review TUI that turns your comments into agent prompts |
 | git-spice | Stacked Git branches and PRs |
@@ -235,6 +236,43 @@ Each file is yours once you edit it: updates and `make uninstall-yazi-config`
 only touch it while it's exactly what was installed (copies are kept in
 `~/.local/state/dev-terminal-tools`). A file you wrote is never touched; with
 your own `keymap.toml`, the plugin isn't added either.
+
+## Databases: harlequin
+
+`harlequin` is a DBeaver-style SQL IDE in the terminal: a catalog of
+databases, tables and columns, a query editor with autocomplete, and a
+results grid. On macOS it comes from Homebrew; on Linux, where distributions
+don't package it, it's installed with `uv` (if present) or `pipx`, along with
+its Postgres and MySQL adapters.
+
+```bash
+harlequin -a sqlite app.db                                   # SQLite (DuckDB: harlequin file.duckdb)
+harlequin -a postgres "postgresql://me@localhost:5432/shop"  # Postgres
+harlequin -a mysql -h 127.0.0.1 -p 3306 -U me --database shop  # MySQL or MariaDB
+```
+
+Save connections as profiles in `~/.harlequin.toml` (or run `harlequin
+--config` for a wizard), then open one with `harlequin -P NAME`. Keys are the
+command-line options without dashes; `${VAR}` reads the environment, which
+keeps passwords out of the file:
+
+```toml
+default_profile = "local"       # what plain `harlequin` opens
+
+[profiles.local]
+adapter = "sqlite"
+conn_str = ["~/data/app.db"]
+
+[profiles.shop-prod]            # harlequin -P shop-prod
+adapter = "mysql"               # MySQL and MariaDB
+host = "db.example.com"
+port = "3306"
+user = "me"
+password = "${SHOP_DB_PASSWORD}"
+database = "shop"
+```
+
+Ctrl+Enter (or Ctrl+J) runs the query, F1 lists the keys, Ctrl+Q quits.
 
 ## Rex hotkey (macOS)
 
