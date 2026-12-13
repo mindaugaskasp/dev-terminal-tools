@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+# rex-review: review an agent's uncommitted changes in a Rex tab.
+#
+# The tab runs tuicr on the working tree. When you quit tuicr it waits, and it
+# closes itself as soon as the changes are committed (the working tree is clean).
+#
+#   rex-review open [DIR]   open a review tab for the repo at DIR (default: .)
+#   rex-review hook         Claude Code Stop hook: reads the hook JSON on stdin
+#   rex-review watch DIR    what runs inside the tab (you don't call this)
+#
+# Environment:
+#   REX_REVIEW=0            turn the hook off for this shell
+#   REX_REVIEW_FOCUS=1      switch to the review tab when it opens
+#   REX_REVIEW_EDITOR=CMD   what `e` / `:edit` in tuicr opens the focused file
+#                           with (default: yazi if installed, else $EDITOR)
+#   git config rex-review.enabled false   turn the hook off for one repo
+
+set -u
+
+SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+STATE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/rex-review"
+REX_APP_CLI="/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex"
+
+die() { printf 'rex-review: %s\n' "$*" >&2; exit 1; }
+
+find_rex() {
+  if command -v rex >/dev/null 2>&1; then command -v rex
+  elif [ -x "$REX_APP_CLI" ]; then printf '%s\n' "$REX_APP_CLI"
+  else return 1
+  fi
+}
+
+find_tuicr() {
+  local p
+  for p in "$(command -v tuicr 2>/dev/null)" "$HOME/.local/bin/tuicr" \
+           /opt/homebrew/bin/tuicr /usr/local/bin/tuicr /home/linuxbrew/.linuxbrew/bin/tuicr; do
+    [ -n "$p" ] && [ -x "$p" ] && { printf '%s\n' "$p"; return 0; }
+  done
+  return 1
+}
+
+is_dirty() { [ -n "$(git -C "$1" status --porcelain 2>/dev/null)" ]; }
+
+state_file() { printf '%s/%s\n' "$STATE_DIR" "$(printf %s "$1" | cksum | awk '{print $1}')"; }
+
+# open DIR [focus]: open one review tab per repo, unless one is already open.
+cmd_open() {
+  local dir="${1:-.}" focus="${2:-true}" top rex state block out
+  top="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" || die "not in a git repository: $dir"
+  is_dirty "$top" || { echo "rex-review: no uncommitted changes in $top"; return 0; }
+  rex="$(find_rex)" || die "rex CLI not found"
+  [ -n "${REX_BLOCK:-}" ] || die "run this from a terminal inside Rex"
+  find_tuicr >/dev/null || die "tuicr not found (install it with ./install.sh --only tuicr)"
+
+  mkdir -p "$STATE_DIR"
+  state="$(state_file "$top")"
+  if [ -s "$state" ] && "$rex" block inspect "$(cat "$state")" >/dev/null 2>&1; then
+    echo "rex-review: a review tab is already open for $top"
+    return 0
+  fi
+
+  out="$("$rex" window new "Review: $(basename "$top")" -c "$top" --focus="$focus" --json \
+          -- "$SELF" watch "$top")" || die "rex could not open the review tab"
+  block="$(printf '%s' "$out" | grep -o 'block:[0-9a-f-]*' | head -n 1)"
+  [ -n "$block" ] && printf '%s\n' "$block" > "$state"
+  echo "rex-review: opened a review tab for $top"
+}
+
+# hook: Claude Code Stop hook. Never fails and never prints, so it can't block the agent.
+cmd_hook() {
+  local input cwd
+  input="$(cat)"
+  [ "${REX_REVIEW:-1}" = 0 ] && exit 0
+  [ -n "${REX_BLOCK:-}" ] || exit 0                         # Claude Code isn't running inside Rex
+  case "$input" in *'"stop_hook_active":true'*|*'"stop_hook_active": true'*) exit 0 ;; esac
+  if command -v jq >/dev/null 2>&1; then
+    cwd="$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)"
+  else
+    cwd="$(printf '%s' "$input" | sed -n 's/.*"cwd" *: *"\([^"]*\)".*/\1/p')"
+  fi
+  [ -n "$cwd" ] || cwd="$PWD"
+  git -C "$cwd" rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
+  [ "$(git -C "$cwd" config --get rex-review.enabled 2>/dev/null)" = false ] && exit 0
+  is_dirty "$cwd" || exit 0
+  local focus=false
+  [ "${REX_REVIEW_FOCUS:-0}" = 1 ] && focus=true
+  ( cmd_open "$cwd" "$focus" ) >/dev/null 2>&1
+  exit 0
+}
+
+# watch DIR: runs in the tab. tuicr while you review, then wait for the commit.
+cmd_watch() {
+  local top="$1" tuicr pid key editor
+  cd "$top" || exit 1
+  tuicr="$(find_tuicr)" || { echo "tuicr not found"; sleep 5; exit 1; }
+  trap 'rm -f "$(state_file "$top")"' EXIT
+
+  # `e` in tuicr opens the focused file in yazi, with the file highlighted.
+  # (An `editor` set in tuicr's own config.toml still wins over this.)
+  editor="${REX_REVIEW_EDITOR:-}"
+  if [ -z "$editor" ] && command -v yazi >/dev/null 2>&1; then editor=yazi; fi
+  [ -n "$editor" ] && export EDITOR="$editor"
+
+  while is_dirty "$top"; do
+    # tuicr needs the foreground, so a background loop closes it the moment
+    # the changes are committed (by you or by the agent).
+    (
+      while sleep 2; do
+        if ! is_dirty "$top"; then pkill -TERM -P "$$" -x tuicr 2>/dev/null; exit 0; fi
+      done
+    ) &
+    pid=$!
+    "$tuicr" -w --no-update-check
+    kill "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null
+    stty sane 2>/dev/null
+    is_dirty "$top" || break
+
+    clear
+    printf 'Review closed for %s\n\n' "$top"
+    git -C "$top" status --short
+    printf '\nThis tab closes by itself once the changes are committed.\n'
+    printf '[r] review again   [q] close now\n'
+    while is_dirty "$top"; do
+      key=""
+      read -r -s -n 1 -t 2 key </dev/tty || true
+      case "$key" in
+        q|Q) exit 0 ;;
+        r|R) break ;;
+      esac
+    done
+  done
+
+  clear
+  printf 'Changes in %s are committed. Closing the review tab.\n' "$top"
+  sleep 1
+}
+
+case "${1:-}" in
+  open)  shift; cmd_open "${1:-.}" true ;;
+  hook)  cmd_hook ;;
+  watch) shift; [ -n "${1:-}" ] || die "watch needs a directory"; cmd_watch "$1" ;;
+  -h|--help|help|"") sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) die "unknown command: $1 (see rex-review --help)" ;;
+esac
