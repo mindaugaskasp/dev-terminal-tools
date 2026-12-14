@@ -33,11 +33,11 @@ ONLY := $(if $(TOOL_ARGS),--only $(subst $(space),$(comma),$(strip $(TOOL_ARGS))
 
 # Every script in the project, for make check.
 SH_SCRIPTS := install.sh uninstall.sh lib/*.sh lib/pm/*.sh tools/*.sh test/*.sh \
-  bin/rex-review bin/db bin/keys macos/rex-hotkey-debug
+  bin/rex-review bin/db bin/keys
 PY_SCRIPTS := bin/dbeaver-to-harlequin
 
 .DEFAULT_GOAL := help
-.PHONY: help keys db dbeaver-to-harlequin review rex-toggle rex-hotkey-debug install install-all check-outdated update uninstall uninstall-all list dry-run check test-linux test-uninstall-linux
+.PHONY: help keys db dbeaver-to-harlequin review install install-all check-outdated update uninstall uninstall-all list dry-run check test-linux test-uninstall-linux
 
 ##@ Help
 
@@ -111,8 +111,8 @@ db: ## Open a saved harlequin connection (pick one); or: make db <name>, make db
 	@bin/db $(if $(filter list,$(TOOL_ARGS)),-l,$(TOOL_ARGS))
 endif
 
-dbeaver-to-harlequin: ## Copy DBeaver's connections into ~/.harlequin.toml (DRY=1 previews, PASSWORDS=1 copies passwords)
-	@bin/dbeaver-to-harlequin $(if $(filter 1,$(DRY)),--dry-run) $(if $(filter 1,$(PASSWORDS)),--passwords)
+dbeaver-to-harlequin: ## Copy DBeaver's connections into ~/.harlequin.toml (DRY=1 previews, PASSWORDS=1 copies passwords, RESET=1 replaces earlier imports)
+	@bin/dbeaver-to-harlequin $(if $(filter 1,$(DRY)),--dry-run) $(if $(filter 1,$(PASSWORDS)),--passwords) $(if $(filter 1,$(RESET)),--hard-reset)
 
 ##@ Rex
 
@@ -121,12 +121,6 @@ review: ## Open a review tab (tuicr) for this repo; or: make review <dir> (FOCUS
 	@bin/rex-review open $(if $(filter 0,$(FOCUS)),--no-focus) "$(or $(TOOL_ARGS),$(CURDIR))"
 endif
 
-rex-toggle: ## Show or hide Rex once, like the Ctrl+` hotkey (macOS)
-	@command -v rex-hotkey >/dev/null || { echo "rex-hotkey isn't installed: make install rex-hotkey"; exit 1; }
-	@rex-hotkey --toggle
-
-rex-hotkey-debug: ## Log each hotkey press, to find which key works; Ctrl+C stops (macOS)
-	@macos/rex-hotkey-debug
 
 ##@ Development
 

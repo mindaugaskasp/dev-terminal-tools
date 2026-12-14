@@ -1,5 +1,5 @@
 # keys (bin/keys): prints the shortcuts and commands set up here. It reads the
-# live config files (Rex's init.lua and hotkey, yazi's keymap.toml, your
+# live config files (Rex's init.lua, yazi's keymap.toml, your
 # harlequin connections) each time, so a changed key shows up at once.
 DESC="keys: cheat sheet of every shortcut, read from your configs"
 HINT="keys: run 'keys' to see your shortcuts, or 'keys rex', 'keys yazi', 'keys db'..."

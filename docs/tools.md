@@ -10,7 +10,6 @@ What each tool is and how it gets onto your machine.
 | yazi | Terminal file manager with file previews |
 | yazi-config | yazi layout: no parent-folder column, file list 30%, preview 70%; `T` maximizes the preview (see [yazi](yazi.md)) |
 | rex | Rex terminal: the macOS app, or the Linux server and CLI |
-| rex-hotkey | macOS only: Ctrl+\` (the ~ key) shows Rex from any app, or hides it (see [Rex](rex.md)) |
 | harlequin | SQL IDE for the terminal: table tree, query editor, results grid; SQLite, DuckDB, Postgres, MySQL and MariaDB (see [Databases](databases.md)) |
 | db-shortcuts | Cmd+Shift+O in Rex and `db` to open saved connections; `dbeaver-to-harlequin` (see [Databases](databases.md)) |
 | rex-review-agent-skill | Rex review tab for Claude Code: the `rex-review` command, a Stop hook and the global skill (see [Rex](rex.md)) |

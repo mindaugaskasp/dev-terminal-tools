@@ -27,6 +27,8 @@ replace its line in `~/.config/rex/init.lua` with
 ```bash
 dbeaver-to-harlequin -n   # preview      (or: make dbeaver-to-harlequin DRY=1)
 dbeaver-to-harlequin      # add them to ~/.harlequin.toml (or: make dbeaver-to-harlequin)
+dbeaver-to-harlequin --passwords --hard-reset   # redo an earlier import, now with passwords
+                                                # (or: make dbeaver-to-harlequin PASSWORDS=1 RESET=1)
 ```
 
 It reads every DBeaver project and adds a profile for each MySQL, MariaDB,
@@ -36,9 +38,9 @@ connections, and the file is backed up before each change. Installing
 `db-shortcuts` offers to run it when it finds DBeaver's data.
 
 Passwords stay out unless you pass `--passwords` (the file is then readable
-only by you). Without it, each profile gets a commented-out line such as
-`# password = "${DB_PASSWORD_SHOP_PROD}"`: set that variable in your shell
-profile and uncomment the line. A connection that went through an SSH tunnel
+only by you). Without it, each profile gets a line such as
+`password = "${DB_PASSWORD_SHOP_PROD}"`: export that variable in your shell
+profile (until you do, harlequin says it isn't set). A connection that went through an SSH tunnel
 in DBeaver is marked in the file; harlequin doesn't open tunnels, so start
 one with `ssh -L` first.
 

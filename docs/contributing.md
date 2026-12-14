@@ -55,8 +55,6 @@ LINKS="fd=fdfind"
 | `config/yazi/` | the yazi settings `yazi-config` installs |
 | `config/rex/harlequin.lua` | the Rex Cmd+Shift+O action `db-shortcuts` installs |
 | `docs/` | this documentation |
-| `macos/rex-hotkey.swift` | the global hotkey helper `rex-hotkey` builds |
-| `macos/rex-hotkey-debug` | `make rex-hotkey-debug`: logs hotkey presses |
 | `test/*.sh` | the Linux tests `make test-linux` and `make test-uninstall-linux` run in containers |
 
 ## Platforms
