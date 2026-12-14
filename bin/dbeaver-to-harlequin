@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Copy DBeaver's saved connections into harlequin profiles.
 
-  dbeaver-to-harlequin [-n] [--passwords] [--workspace DIR] [--config FILE]
+  dbeaver-to-harlequin [-n] [--passwords] [--hard-reset] [--workspace DIR] [--config FILE]
 
 Reads every DBeaver project's data-sources*.json and adds one
 [profiles.NAME] table per MySQL, MariaDB, PostgreSQL, SQLite or DuckDB
@@ -13,6 +13,8 @@ already there is left as it is, and the file is backed up before each change.
                    credentials-config.json) into the file, readable only by
                    you. Without it, each profile gets a commented-out
                    password line that reads it from an environment variable.
+  --hard-reset     replace the profiles an earlier run added ("# From DBeaver"),
+                   e.g. to add the passwords; your own profiles are kept
   --workspace DIR  DBeaver's workspace (default: where DBeaver keeps it)
   --config FILE    the harlequin config to write (default: ~/.harlequin.toml)
 
@@ -108,6 +110,10 @@ def profile_for(cid, conn, adapter, cred, with_passwords):
     host, port, database = cfg.get("host"), cfg.get("port"), cfg.get("database")
     if not host and cfg.get("url"):
         host, port, database = from_url(cfg["url"])
+    # DBeaver takes "db.example.com:3306" in the host field; harlequin doesn't.
+    m = re.fullmatch(r"([^:\[\]]+):(\d+)", host or "")
+    if m:
+        host, port = m.group(1), port or m.group(2)
     if host:
         fields.append(("host", host))
     if port:
@@ -138,24 +144,27 @@ def render(name, title, fields, notes):
     for note in notes:
         if note == "password":
             var = "DB_PASSWORD_" + re.sub(r"[^A-Z0-9]", "_", name.upper())
-            lines.append(f'# password = "${{{var}}}"   # export {var}=... in your shell profile')
+            lines.append(f'password = "${{{var}}}"   # export {var}=... in your shell profile')
         elif note.startswith("ssh:"):
             lines.append(f"# DBeaver reached this through an SSH tunnel via {note[4:]}; harlequin")
             lines.append("# doesn't make tunnels: open one (ssh -L) and point host/port at it.")
     return "\n".join(lines) + "\n"
 
 
-def existing_profiles(path):
-    if not os.path.isfile(path):
-        return set()
-    with open(path, encoding="utf-8") as f:
-        return set(re.findall(r'^\s*\[\s*profiles\.\"?([\w.-]+?)\"?\s*\]', f.read(), re.M))
+def existing_profiles(text):
+    return set(re.findall(r'^\s*\[\s*profiles\.\"?([\w.-]+?)\"?\s*\]', text, re.M))
+
+
+def without_dbeaver_profiles(text):
+    """TEXT minus the blocks render() wrote: "# From DBeaver: ..." up to a blank line."""
+    return re.sub(r"\n*^# From DBeaver: .*?(?=\n\n|\Z)", "", text, flags=re.M | re.S).rstrip("\n") + "\n"
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("-n", "--dry-run", action="store_true")
     ap.add_argument("--passwords", action="store_true")
+    ap.add_argument("--hard-reset", action="store_true")
     ap.add_argument("--workspace")
     ap.add_argument("--config", default=os.path.join(HOME, ".harlequin.toml"))
     args = ap.parse_args()
@@ -167,7 +176,16 @@ def main():
             " (looked in " + ", ".join(w.replace(HOME, "~") for w in WORKSPACES) + ")") + ".")
         return 0
 
-    existing = existing_profiles(args.config)
+    text = ""
+    if os.path.isfile(args.config):
+        with open(args.config, encoding="utf-8") as f:
+            text = f.read()
+    if args.hard_reset:
+        removed = len(existing_profiles(text))
+        text = without_dbeaver_profiles(text)
+        removed -= len(existing_profiles(text))
+        say(f"  ~ hard reset: {removed} profile(s) from DBeaver replaced")
+    existing = existing_profiles(text)
     taken = set(existing)
     blocks, skipped, kept = [], [], []
     for path in files:
@@ -209,16 +227,15 @@ def main():
         shutil.copy2(args.config, backup)
         say(f"Backed up {args.config.replace(HOME, '~')} to {backup.replace(HOME, '~')}")
     new = not os.path.exists(args.config)
-    with open(args.config, "a", encoding="utf-8") as f:
-        if new:
-            f.write("# harlequin connections. Open one with: harlequin -P NAME (or db NAME).\n")
-        for _, _, text in blocks:
-            f.write("\n" + text)
+    if not text.strip():
+        text = "# harlequin connections. Open one with: harlequin -P NAME (or db NAME).\n"
+    with open(args.config, "w", encoding="utf-8") as f:
+        f.write(text + "".join("\n" + block for _, _, block in blocks))
     if args.passwords or new:
         os.chmod(args.config, 0o600)
     say(f"Added {len(blocks)} profile(s) to {args.config.replace(HOME, '~')}.")
-    if any("# password = " in t for _, _, t in blocks):
-        say("Passwords weren't copied: set the DB_PASSWORD_* variables named in the file, or rerun with --passwords.")
+    if any('password = "${DB_PASSWORD_' in t for _, _, t in blocks):
+        say("Passwords weren't copied: export the DB_PASSWORD_* variables named in the file, or rerun with --passwords.")
     return 0
 
 

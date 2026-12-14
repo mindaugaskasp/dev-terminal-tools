@@ -33,9 +33,7 @@ starts selected when installing; nothing is selected when uninstalling.
 | `make keys [topic]` | print every shortcut and command (`rex`, `yazi`, `review`, `db`) |
 | `make db [name]` | open a saved database connection; `make db list` lists them |
 | `make review [dir]` | open a review tab (tuicr) for this repo or `dir`; run it inside Rex. `FOCUS=0` keeps your tab in front |
-| `make rex-toggle` | show or hide Rex once, like Ctrl+\` (macOS) |
-| `make rex-hotkey-debug` | log each hotkey press, to see which key combination works; Ctrl+C stops (macOS) |
-| `make dbeaver-to-harlequin` | copy DBeaver's connections into harlequin (`DRY=1` previews, `PASSWORDS=1` copies passwords) |
+| `make dbeaver-to-harlequin` | copy DBeaver's connections into harlequin (`DRY=1` previews, `PASSWORDS=1` copies passwords, `RESET=1` replaces earlier imports) |
 | `make list` | list tools and whether they're installed |
 | `make dry-run` | show what `make install-all` would run |
 | `make check` | syntax-check every script (and shellcheck, if installed) |

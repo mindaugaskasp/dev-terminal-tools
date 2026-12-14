@@ -105,7 +105,10 @@ function M.setup(opts)
         open_tab("db: connections", '"${EDITOR:-vi}" ' .. quote(config))
       else
         if not choice:match("^[%w_%-%.]+$") then error("bad profile name: " .. choice, 0) end
-        open_tab("db: " .. choice, "exec harlequin --config-path " .. quote(config) .. " -P " .. choice)
+        -- No exec: when harlequin fails (wrong password, unreachable host) the
+        -- tab stays open on its error instead of closing at once.
+        open_tab("db: " .. choice, "harlequin --config-path " .. quote(config) .. " -P " .. choice
+          .. " || { printf '\\nPress Enter to close. '; read -r _; }")
       end
     end,
   }

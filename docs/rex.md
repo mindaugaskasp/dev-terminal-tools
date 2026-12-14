@@ -1,6 +1,6 @@
 # Rex
 
-The review tab for Claude Code changes, and the global hotkey.
+The review tab for Claude Code changes, and the global hotkey setting.
 
 ## Rex review tab
 
@@ -62,22 +62,9 @@ is never overwritten.
 `make uninstall-rex-review-agent-skill` removes the hook, the command and the
 skill.
 
-## Rex hotkey (macOS)
+## Global hotkey (macOS)
 
 Rex's own key bindings (`rex.bind` in `init.lua`) only work while Rex is in
-front. `rex-hotkey` adds a global one: **Ctrl+\`** (Control and the ~ key,
-without Shift) shows Rex from any app, or hides it when it's in front, and
-starts it when it isn't running.
-
-It builds [`macos/rex-hotkey.swift`](../macos/rex-hotkey.swift), a small helper
-that registers the key with macOS (no Accessibility permission needed), into
-`~/.local/bin/rex-hotkey`, and runs it from the LaunchAgent
-`~/Library/LaunchAgents/com.dev-terminal-tools.rex-hotkey.plist`, so it starts
-at login. Building needs the Swift compiler (`xcode-select --install`).
-
-For another key: `REX_HOTKEY=ctrl+shift+space make install rex-hotkey`
-(modifiers `ctrl`, `shift`, `alt`, `cmd`; keys `grave`, `space`, `a`-`z`,
-`f1`-`f12`...; several keys separated by spaces). If the key does nothing, `make rex-hotkey-debug` logs every press so you can
-see which combination arrives, and `make rex-toggle` shows or hides Rex once.
-If another app already owns the key, the helper exits and says so in
-`~/Library/Logs/rex-hotkey.log`.
+front. For a key that shows Rex from any app, or hides it when it's in front,
+use Rex → Settings → Global Shortcuts and record it there (e.g. **Ctrl+\`**).
+Rex's Quick Terminal takes Ctrl+\` by default: clear or change that one first.

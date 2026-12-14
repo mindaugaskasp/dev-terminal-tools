@@ -30,13 +30,6 @@ pretty() {
 rex_section() {
   have rex || return 0
   section "Rex" "(the terminal)"
-  local plist="$HOME/Library/LaunchAgents/com.dev-terminal-tools.rex-hotkey.plist" k
-  if [ -f "$plist" ]; then
-    # ProgramArguments: the helper, then its keys.
-    for k in $(plutil -extract ProgramArguments json -o - "$plist" 2>/dev/null | tr -d '[]"' | tr ',' '\n' | sed 1d); do
-      row "$(pretty "$k")" "show or hide Rex from any app"
-    done
-  fi
   # Your own bindings (init.lua), with the action's title when Rex knows it.
   if have jq; then
     local titles

@@ -47,7 +47,7 @@ each time, so it's never out of date. The ones you'll use most:
 
 - [Tools](docs/tools.md): what each tool is and how it's installed
 - [Commands](docs/commands.md): every make target, updating, uninstalling
-- [Rex](docs/rex.md): the Claude Code review tab and the global hotkey
+- [Rex](docs/rex.md): the Claude Code review tab and the global hotkey setting
 - [Databases](docs/databases.md): harlequin, saved connections, DBeaver import
 - [yazi](docs/yazi.md): the layout and keys
 - [Adding tools and platforms](docs/contributing.md)
