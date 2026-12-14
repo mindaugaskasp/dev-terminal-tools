@@ -8,7 +8,7 @@ to bring them over from DBeaver.
 
 | How | Does |
 | --- | --- |
-| **Cmd+Shift+O** in Rex | pick a saved connection; it opens in a new tab (also "Open Database…" in the command palette) |
+| **Cmd+Shift+O** in Rex | pick a saved connection; it opens in a new tab (also "Open Database…" in the command palette), beside its saved queries in `~/sql/NAME` (Ctrl+S saves, Ctrl+O opens) |
 | `db` | the same list in any terminal, with fzf |
 | `db NAME` | open connection NAME |
 | `db -l` | list the connections |
