@@ -6,8 +6,12 @@
 -- Cmd+Shift+O (or "Open Database…" in the command palette) lists the profiles
 -- in ~/.harlequin.toml; the one you pick opens in a new tab, running
 -- harlequin -P NAME in your login shell, so ${VARS} from your shell profile
--- (passwords) are set. setup{} takes:
---   config = path of the harlequin config  (default ~/.harlequin.toml)
+-- (passwords) are set. Its sidebar shows a folder of saved queries for that
+-- connection (~/sql/NAME): Ctrl+S saves a query there, Ctrl+O opens one.
+-- setup{} takes:
+--   config  = path of the harlequin config  (default ~/.harlequin.toml)
+--   queries = folder of the per-connection query folders, false for none
+--             (default ~/sql)
 --   key    = the shortcut, false for none  (default "shift+cmd+o")
 
 local M = {}
@@ -71,6 +75,7 @@ end
 function M.setup(opts)
   opts = opts or {}
   local config = opts.config or (os.getenv("HOME") .. "/.harlequin.toml")
+  local queries = opts.queries == nil and (os.getenv("HOME") .. "/sql") or opts.queries
 
   rex.action{
     name        = "open_database",
@@ -107,8 +112,12 @@ function M.setup(opts)
         if not choice:match("^[%w_%-%.]+$") then error("bad profile name: " .. choice, 0) end
         -- No exec: when harlequin fails (wrong password, unreachable host) the
         -- tab stays open on its error instead of closing at once.
-        open_tab("db: " .. choice, "harlequin --config-path " .. quote(config) .. " -P " .. choice
-          .. " || { printf '\\nPress Enter to close. '; read -r _; }")
+        local cmd = "harlequin --config-path " .. quote(config) .. " -P " .. choice
+        if queries then
+          local dir = queries .. "/" .. choice
+          cmd = "mkdir -p " .. quote(dir) .. " && cd " .. quote(dir) .. " && " .. cmd .. " -f ."
+        end
+        open_tab("db: " .. choice, cmd .. " || { printf '\\nPress Enter to close. '; read -r _; }")
       end
     end,
   }
