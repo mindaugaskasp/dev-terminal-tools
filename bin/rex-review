@@ -139,6 +139,10 @@ cmd_watch() {
   if [ -z "$editor" ] && command -v yazi >/dev/null 2>&1; then editor=yazi; fi
   [ -n "$editor" ] && export EDITOR="$editor"
 
+  # A new tab is 80 columns wide until the Rex app shows it, and tuicr started
+  # that narrow never shows its file tree: wait for a real width first.
+  while [ "$(tput cols 2>/dev/null || echo 0)" -lt 120 ]; do sleep 0.3; done
+
   while is_dirty "$top"; do
     # tuicr needs the foreground, so a background loop closes it the moment
     # the changes are committed (by you or by the agent).
